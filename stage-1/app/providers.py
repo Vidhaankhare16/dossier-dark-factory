@@ -78,8 +78,12 @@ class Budget:
         self.on_spend(cost)
 
 
-async def _call(budget: Budget, cost: int, fn, retries: int = 3, timeout: float = CALL_TIMEOUT + 5):
-    """Run one provider call; returns (ok, result). Refusals cost nothing and are retried."""
+async def _call(budget: Budget, cost: int, fn, retries: int = 3, timeout: float = CALL_TIMEOUT + 5,
+                refund_any_status: bool = True):
+    """Run one provider call; returns (ok, result). Refusals cost nothing and are retried.
+
+    refund_any_status=False (extract): only a 429 or 5xx is a refusal; any other failure, such as
+    a page the provider answers with a failed status, costs its units (§9)."""
     for attempt in range(retries + 1):
         if not budget.reserve(cost):
             return False, None
@@ -92,7 +96,8 @@ async def _call(budget: Budget, cost: int, fn, retries: int = 3, timeout: float 
             raise
         except BaseException as e:  # noqa: BLE001
             status = _status_of(e) if not isinstance(e, asyncio.TimeoutError) else None
-            if status is None:
+            refused = status is not None and (refund_any_status or status == 429 or status >= 500)
+            if not refused:
                 # no answer arrived (timeout, connection) or answered with no page: costs its units
                 budget.commit(cost)
                 return False, e
@@ -112,7 +117,8 @@ async def search(budget: Budget, query: str, depth: str = "lite"):
 
 async def extract(budget: Budget, url: str):
     r = router()
-    return await _call(budget, EXTRACT_COST, lambda: r.extract(url, provider="nimble"))
+    return await _call(budget, EXTRACT_COST, lambda: r.extract(url, provider="nimble"),
+                       refund_any_status=False)
 
 
 SCHEMA = {

@@ -72,5 +72,22 @@ check("export", s == 200 and ex["track"] == "dossier")
 check("import", call("POST", "/_test/import", ex)[0] == 204)
 check("token kept", call("GET", "/dossiers/acme-robotics.test", token=tok)[1] == d)
 check("bad import", call("POST", "/_test/import", {"track": "x"})[0] == 422)
+bad = json.loads(json.dumps(ex))
+for dd in bad["state"]["dossiers"].values():
+    dd["fields"]["ceo"] = {"value": 5}
+check("bad field import 422", call("POST", "/_test/import", bad)[0] == 422)
+check("state unchanged", call("GET", "/dossiers/acme-robotics.test", token=tok)[1] == d)
+# a sample-corpus company: fields known, every citation's excerpt names the company
+s, b = call("POST", "/dossiers", {"domain": "halvorsen-robotics.test"}, tok, "k9")
+for _ in range(40):
+    s, h = call("GET", "/dossiers/halvorsen-robotics.test", token=tok)
+    if h["state"] != "building":
+        break
+    time.sleep(0.5)
+check("halvorsen ready", h["state"] == "ready" and h["spent_units"] <= 80)
+known = [f for f, v in h["fields"].items() if v["status"] == "known"]
+check("halvorsen known fields", len(known) >= 3)
+print("halvorsen", json.dumps({k: v["value"] for k, v in h["fields"].items()}),
+      "spent", h["spent_units"])
 print(f"smoke: {PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

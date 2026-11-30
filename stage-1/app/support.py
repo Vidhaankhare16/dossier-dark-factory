@@ -28,7 +28,20 @@ SUFFIXES = ["Inc.", "Corp.", "LLC", "LLP", "L.P.", "Ltd", "Limited", "Pty Ltd", 
 DOT_SUFFIXES = [s for s in SUFFIXES if s.endswith(".")]
 CLOSERS = "\"”’)"
 WS = re.compile(r"\s+")
-HEADER_LINE = re.compile(r"^[A-Z][A-Za-z]*(?:-[A-Z][A-Za-z]*)*:(?: .*)?$")
+# §4 Pages: the name is a capitalised word (A.4: uppercase letter, then 1+ lowercase) or several
+# joined by "-". Letters of any alphabet count, as in A.4.
+HEADER_LINE = re.compile(r"^([^\s:]+):(?: .*)?$")
+
+
+def is_header_line(line: str) -> bool:
+    m = HEADER_LINE.match(line)
+    if not m:
+        return False
+    return all(_is_cap_word(p) for p in m.group(1).split("-"))
+
+
+def _is_cap_word(w: str) -> bool:
+    return len(w) >= 2 and w[0].isupper() and all(c.islower() for c in w[1:])
 
 
 def alnum(ch: str) -> bool:
@@ -42,7 +55,7 @@ def collapse(text: str) -> str:
 def prose_of(text: str) -> str:
     """The page's prose: everything after the header (§4 Pages)."""
     lines = text.split("\n")
-    if not lines or not HEADER_LINE.match(lines[0].rstrip("\r")):
+    if not lines or not is_header_line(lines[0].rstrip("\r")):
         return text
     for i, line in enumerate(lines):
         if line.strip("\r") == "":

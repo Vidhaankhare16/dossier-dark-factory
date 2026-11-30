@@ -6,6 +6,7 @@ KIT="${KIT:-/mnt/c/sfb/sf-buildathon-2026/challenges/dossier/web}"
 NET=artisan-net; WEB=artisan-web; SVC=artisan-svc; PORT=${PORT:-9201}
 cleanup() { docker rm -f "$SVC" "$WEB" >/dev/null 2>&1; docker network rm "$NET" >/dev/null 2>&1; }
 cleanup
+python3 "$HERE/tests/test_support.py" || exit 1
 timeout 600 docker build -q -t artisan-dossier-s1 "$HERE" >/dev/null || { echo "build failed"; exit 1; }
 timeout 300 docker build -q -t artisan-mockweb "$KIT" >/dev/null || { echo "mock build failed"; exit 1; }
 docker network create "$NET" >/dev/null

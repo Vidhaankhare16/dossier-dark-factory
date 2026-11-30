@@ -9,6 +9,8 @@ import json
 import os
 import re
 import secrets
+import sys
+import traceback
 from datetime import datetime, timezone
 
 from aiohttp import web
@@ -18,6 +20,7 @@ import support
 
 FORMAT_VERSION = 1
 STATE_VERSION = 1
+BUILD_LIMIT = 280  # §8: a build ends ready or failed within 300 s
 
 
 # ---------------------------------------------------------------------------------------------
@@ -151,27 +154,89 @@ class State:
         ds = s.get("dossiers")
         if not isinstance(ds, dict):
             raise ValueError("dossiers")
+        ids = set()
         for dom, d in ds.items():
-            if not isinstance(d, dict):
-                raise ValueError("dossier")
-            for k in ("dossier_id", "domain", "state", "fields", "spent_units"):
-                if k not in d:
-                    raise ValueError("dossier field " + k)
-            if not isinstance(d["fields"], dict) or set(d["fields"]) != set(support.FIELDS):
-                raise ValueError("fields")
-            if not isinstance(d["spent_units"], int):
-                raise ValueError("spent_units")
+            _check_dossier(dom, d)
+            if d["dossier_id"] in ids:
+                raise ValueError("duplicate dossier id")
+            ids.add(d["dossier_id"])
             d = copy.deepcopy(d)
             if d["state"] not in ("ready", "failed"):
                 d["state"] = "failed"
-            d.setdefault("researched_at", None)
             d.setdefault("evidence", [])
             st.dossiers[dom] = d
         idem = s.get("idem")
         if not isinstance(idem, dict):
             raise ValueError("idem")
+        for k, rec in idem.items():
+            if not (isinstance(rec, dict) and isinstance(rec.get("response"), dict)
+                    and isinstance(rec.get("status"), int) and "body" in rec
+                    and (rec["body"] is None or isinstance(rec["body"], dict))
+                    and len(k.split("\x00")) == 4):
+                raise ValueError("idem record")
         st.idem = copy.deepcopy(idem)
+        if len({u["email"].lower() for u in st.users.values()}) != len(st.users):
+            raise ValueError("duplicate email")
         return st
+
+
+def _is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _check_dossier(dom, d):
+    """Raise ValueError unless d is a dossier this service could have exported (§10)."""
+    if not isinstance(d, dict):
+        raise ValueError("dossier")
+    for k in ("dossier_id", "domain", "state", "fields", "spent_units", "researched_at"):
+        if k not in d:
+            raise ValueError("dossier field " + k)
+    if not isinstance(d["dossier_id"], str) or not 1 <= len(d["dossier_id"]) <= 64:
+        raise ValueError("dossier_id")
+    if not isinstance(d["domain"], str) or d["domain"] != dom:
+        raise ValueError("domain")
+    try:
+        if normalise_domain(dom) != dom:
+            raise ValueError("domain not normalised")
+    except ApiError:
+        raise ValueError("domain")
+    if d["state"] not in ("ready", "failed", "building"):
+        raise ValueError("state")
+    if not _is_int(d["spent_units"]) or d["spent_units"] < 0:
+        raise ValueError("spent_units")
+    ra = d["researched_at"]
+    if ra is not None and not (isinstance(ra, str) and RFC3339.match(ra)):
+        raise ValueError("researched_at")
+    if "evidence" in d and not isinstance(d["evidence"], list):
+        raise ValueError("evidence")
+    fields = d["fields"]
+    if not isinstance(fields, dict) or set(fields) != set(support.FIELDS):
+        raise ValueError("fields")
+    for f, fv in fields.items():
+        if not isinstance(fv, dict) or set(fv) != {"value", "status", "citations"}:
+            raise ValueError("field shape")
+        v, status, cits = fv["value"], fv["status"], fv["citations"]
+        if not isinstance(cits, list):
+            raise ValueError("citations")
+        if v is None:
+            if status != "unknown" or cits:
+                raise ValueError("unknown field")
+            continue
+        if status != "known" or not cits:
+            raise ValueError("known field")
+        if f in ("founded_year", "funding_total"):
+            if not _is_int(v):
+                raise ValueError("integer field")
+        elif f == "headcount_range":
+            if v not in support.RANGE_NAMES:
+                raise ValueError("headcount_range")
+        elif not isinstance(v, str) or not v:
+            raise ValueError("string field")
+        for c in cits:
+            if not (isinstance(c, dict) and isinstance(c.get("url"), str)
+                    and isinstance(c.get("excerpt"), str) and 1 <= len(c["excerpt"]) <= 500
+                    and c.get("provider") in ("nimble", "tavily")):
+                raise ValueError("citation")
 
 
 STATE = State()
@@ -256,9 +321,18 @@ def _current(st, d):
 
 
 async def run_build(st: State, d, build_time):
+    ctx = {"ok_any": False, "urls": [], "pages": {}, "research": None, "research_task": None}
     try:
-        result = await asyncio.wait_for(research_company(st, d, build_time), timeout=290)
+        await asyncio.wait_for(research_company(st, d, build_time, ctx), timeout=BUILD_LIMIT)
+    except Exception:  # noqa: BLE001  timeout or provider trouble: decide from what was gathered
+        traceback.print_exc(file=sys.stderr)
+    rt = ctx["research_task"]
+    if rt is not None and not rt.done():
+        rt.cancel()
+    try:
+        result = decide_fields(d["domain"], ctx, fmt_ts(build_time))
     except Exception:  # noqa: BLE001
+        traceback.print_exc(file=sys.stderr)
         result = None
     if not _current(st, d):
         return
@@ -274,45 +348,49 @@ async def run_build(st: State, d, build_time):
     d["state"] = "ready"
 
 
-async def research_company(st: State, d, build_time):
+async def research_company(st: State, d, build_time, ctx):
+    """Gather evidence into ctx; decide_fields(ctx) turns whatever was gathered into fields."""
     domain = d["domain"]
 
     def spend(c):
         d["spent_units"] += c
 
     budget = prov.Budget(spend)
-    ok_any = False
-    stamp = fmt_ts(build_time)
     research_task = asyncio.ensure_future(prov.research(budget, domain))
+    ctx["research_task"] = research_task
     await asyncio.sleep(0)  # let research reserve its units first
     name = support.company_name(domain)
     (ok1, r1), (ok2, r2) = await asyncio.gather(prov.search(budget, domain),
                                                 prov.search(budget, name))
-    urls = []
+    urls = ctx["urls"]
     for ok, r in ((ok1, r1), (ok2, r2)):
         if ok:
-            ok_any = True
+            ctx["ok_any"] = True
             for res in r.results[:10]:
                 if res.url and res.url not in urls:
                     urls.append(res.url)
     sem = asyncio.Semaphore(8)
+    pages = ctx["pages"]
 
     async def get(url):
         async with sem:
-            return url, await prov.extract(budget, url)
-
-    pages = {}
-    for url, (ok, r) in await asyncio.gather(*(get(u) for u in urls)):
+            ok, r = await prov.extract(budget, url)
         if ok and r.documents:
-            ok_any = True
-            doc = r.documents[0]
-            pages[url] = doc.content or ""
+            ctx["ok_any"] = True
+            pages[url] = r.documents[0].content or ""
+
+    await asyncio.gather(*(get(u) for u in urls))
     ok3, rr = await research_task
     if ok3:
-        ok_any = True
-    if not ok_any:
-        return None
+        ctx["ok_any"] = True
+        ctx["research"] = rr
 
+
+def decide_fields(domain, ctx, stamp):
+    """Fields and raw evidence from what a build gathered, or None when no call succeeded."""
+    if not ctx["ok_any"]:
+        return None
+    urls, pages, rr = ctx["urls"], dict(ctx["pages"]), ctx["research"]
     evidence = [{"url": u, "provider": "nimble", "method": "extract", "received_at": stamp,
                  "text": t} for u, t in pages.items()]
     cands = {f: {} for f in support.FIELDS}  # field -> value -> [citations]
@@ -335,7 +413,7 @@ async def research_company(st: State, d, build_time):
                 if v is not None:
                     add(f, v, url, ex)
 
-    if ok3 and rr is not None:
+    if rr is not None:
         structured = rr.structured if isinstance(rr.structured, dict) else {}
         evidence.append({"url": None, "provider": "nimble", "method": "research",
                          "received_at": stamp, "structured": structured,
@@ -349,7 +427,7 @@ async def research_company(st: State, d, build_time):
             if claim is None:
                 continue
             ex = support.collapse(c.snippet).strip()
-            if support.HEADER_LINE.match(ex):
+            if support.is_header_line(ex):
                 continue
             if c.url in pages:
                 prose = support.collapse(support.prose_of(pages[c.url]))
@@ -502,6 +580,9 @@ async def create_dossier(request):
     st = STATE
     d = st.dossiers.get(domain)
     if d is None:
+        # "failed" is only the pre-build baseline that start_build saves in _before: an export
+        # taken during the first build must show the dossier "failed" with every field unknown
+        # (§10, last paragraph). start_build sets "building" before anyone can read it.
         d = {"dossier_id": st.next_id("d_"), "domain": domain, "state": "failed",
              "researched_at": None, "spent_units": 0, "fields": unknown_fields(), "evidence": []}
         st.dossiers[domain] = d
@@ -607,7 +688,8 @@ async def errors(request, handler):
         if e.status == 404:
             return err(404, "not_found", "no such resource")
         return err(e.status if e.status >= 400 else 400, "malformed_request", e.reason)
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001  never a 5xx (§5); log so a bug is not mistaken for a client error
+        traceback.print_exc(file=sys.stderr)
         return err(400, "malformed_request", "request could not be processed")
 
 
