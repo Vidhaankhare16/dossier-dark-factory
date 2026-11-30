@@ -9,7 +9,7 @@ from web_router import AsyncWebRouter
 
 BUDGET = 80
 SEARCH_COST = {"lite": 1, "fast": 5, "deep": 15}
-EXTRACT_COST = 1
+EXTRACT_COST = 3  # stage 2: Nimble extract rendered in a browser (page text)
 RESEARCH_COST = 25
 
 
@@ -117,7 +117,8 @@ async def search(budget: Budget, query: str, depth: str = "lite"):
 
 async def extract(budget: Budget, url: str):
     r = router()
-    return await _call(budget, EXTRACT_COST, lambda: r.extract(url, provider="nimble"),
+    return await _call(budget, EXTRACT_COST, lambda: r.extract(url, provider="nimble",
+                                         provider_options={"render": True}),
                        refund_any_status=False)
 
 

@@ -376,13 +376,22 @@ async def research_company(st: State, d, build_time, ctx):
     name = support.company_name(domain)
     (ok1, r1), (ok2, r2) = await asyncio.gather(prov.search(budget, domain),
                                                 prov.search(budget, name))
+    ok3, rr = await research_task
+    # Rendered extracts cost 3 units, so the budget may not cover every page: extract in
+    # priority order, the domain search's results, then the pages research cites (stage 2:
+    # evidence), then the name search's results.
     urls = ctx["urls"]
-    for ok, r in ((ok1, r1), (ok2, r2)):
-        if ok:
-            ctx["ok_any"] = True
-            for res in r.results[:10]:
-                if res.url and res.url not in urls:
-                    urls.append(res.url)
+    groups = [r1.results[:10] if ok1 else [], [], r2.results[:10] if ok2 else []]
+    if ok1 or ok2:
+        ctx["ok_any"] = True
+    if ok3:
+        ctx["ok_any"] = True
+        ctx["research"] = rr
+        groups[1] = rr.citations
+    for g in groups:
+        for item in g:
+            if item.url and item.url not in urls:
+                urls.append(item.url)
     sem = asyncio.Semaphore(8)
     pages = ctx["pages"]
 
@@ -394,17 +403,6 @@ async def research_company(st: State, d, build_time, ctx):
             pages[url] = r.documents[0].content or ""
 
     await asyncio.gather(*(get(u) for u in urls))
-    ok3, rr = await research_task
-    if ok3:
-        ctx["ok_any"] = True
-        ctx["research"] = rr
-        # stage 2: the page each research claim cites is evidence; read it like any other page
-        cited = []
-        for c in rr.citations:
-            if c.url and c.url not in urls:
-                urls.append(c.url)
-                cited.append(c.url)
-        await asyncio.gather(*(get(u) for u in cited))
 
     # §8: a field is known exactly when the evidence supports it. Pages beyond the first two
     # searches' top 10 are evidence too, so spend what is left on searches worded for each field
