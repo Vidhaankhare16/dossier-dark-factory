@@ -108,7 +108,7 @@ function fmtValue(f,v){if(v==null)return"";if(f==="funding_total")return money(v
 function dataValue(v){return v==null?"":String(v)}
 /* contested items must carry every distinct candidate value in their text: strings as written,
    headcount ranges with their plain hyphen, money with its exact dollar figure */
-function contestedText(f,v){if(f==="funding_total")return money(v)+" ("+v+" USD)";if(f==="headcount_range")return v+" people";return String(v)}
+function contestedText(f,v){if(f==="funding_total")return money(v);if(f==="headcount_range")return v+" people";return String(v)}
 function statusBadge(st){return h("span",{class:"badge s-"+st},h("span",{class:"dot","aria-hidden":"true"}),st[0].toUpperCase()+st.slice(1))}
 function stateBadge(st){return h("span",{class:"badge s-"+st},h("span",{class:"dot"}),h("span",{"data-testid":"dossier-state",text:st}))}
 function key(){return(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2))}
@@ -225,7 +225,7 @@ async function contestedScreen(){if(!S.token)return needAuth();app.replaceChildr
  const items=[];for(const d of ds)for(const f of FIELDS){const fv=d.fields[f];if(fv.status!=="contested")continue;
   const vals=[];for(const c of fv.candidates||[])if(!vals.some(v=>String(v).trim()===String(c.value).trim()))vals.push(c.value);
   items.push(h("li",{},h("a",{class:"item",href:`/dossiers/${encodeURIComponent(d.domain)}/evidence`,"data-testid":`contested-item-${d.domain}-${f}`,"data-value":dataValue(fv.value)},
-   h("div",{style:"min-width:0"},h("div",{class:"dom"},d.domain," · ",LABEL[f],h("span",{class:"meta",text:" ("+f+")"})),
+   h("div",{style:"min-width:0"},h("div",{class:"dom"},d.domain," · ",LABEL[f]),
     h("div",{class:"vals"},vals.map((v,i)=>h("span",{},i?" vs ":"",i===0?h("strong",{text:contestedText(f,v)}):contestedText(f,v))))),statusBadge("contested"))))}
  app.replaceChildren(h("h1",{text:"Contested fields"}),h("p",{class:"sub",text:"Fields whose sources disagree. The selected value is shown first in bold."}),
   items.length?h("div",{class:"card list",style:"padding:0"},h("ul",{class:"plain","data-testid":"contested-list"},items)):h("div",{class:"card empty","data-testid":"empty-contested",text:"No field is contested. Every source agrees on every value."}))}
