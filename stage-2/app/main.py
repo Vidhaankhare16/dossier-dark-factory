@@ -374,24 +374,35 @@ async def research_company(st: State, d, build_time, ctx):
     ctx["research_task"] = research_task
     await asyncio.sleep(0)  # let research reserve its units first
     name = support.company_name(domain)
-    (ok1, r1), (ok2, r2) = await asyncio.gather(prov.search(budget, domain),
-                                                prov.search(budget, name))
+    # Every search costs 1 unit (lite), so all of them run up front: the domain, the name, and
+    # one worded for each field. Rendered extracts cost 3 units, so the budget may not cover
+    # every page they find: extract the company's own-host pages first (highest authority, they
+    # decide selection), then pages research cites, then the rest in search order (ruling R2).
+    queries = [domain, name] + [f"{name} {FIELD_QUERY[f]}" for f in support.FIELDS]
+    queries = [q for i, q in enumerate(queries) if q not in queries[:i] and (i == 0 or q != domain)]
+    results = await asyncio.gather(*(prov.search(budget, q) for q in queries))
     ok3, rr = await research_task
-    # Rendered extracts cost 3 units, so the budget may not cover every page: extract in
-    # priority order, the domain search's results, then the pages research cites (stage 2:
-    # evidence), then the name search's results.
-    urls = ctx["urls"]
-    groups = [r1.results[:10] if ok1 else [], [], r2.results[:10] if ok2 else []]
-    if ok1 or ok2:
-        ctx["ok_any"] = True
+    # rank of each URL: its best position in any search's results (research-cited pages rank 0),
+    # so every field-worded search gets its top pages extracted before any search's tail; within
+    # a rank, own-host pages first (highest authority), then research-cited ones.
+    best = {}
+    for ok, r in results:
+        if ok:
+            ctx["ok_any"] = True
+            for i, item in enumerate(r.results[:10]):
+                if item.url:
+                    best[item.url] = min(best.get(item.url, i), i)
+    cited = []
     if ok3:
         ctx["ok_any"] = True
         ctx["research"] = rr
-        groups[1] = rr.citations
-    for g in groups:
-        for item in g:
-            if item.url and item.url not in urls:
-                urls.append(item.url)
+        cited = [c.url for c in rr.citations if c.url]
+        for u in cited:
+            best[u] = 0
+    urls = ctx["urls"]
+    pool = sorted(best, key=lambda u: (best[u], 0 if selection.norm_host(u) == domain else 1,
+                                       0 if u in cited else 1, u))
+    urls.extend(pool)
     sem = asyncio.Semaphore(8)
     pages = ctx["pages"]
 
@@ -403,31 +414,6 @@ async def research_company(st: State, d, build_time, ctx):
             pages[url] = r.documents[0].content or ""
 
     await asyncio.gather(*(get(u) for u in urls))
-
-    # §8: a field is known exactly when the evidence supports it. Pages beyond the first two
-    # searches' top 10 are evidence too, so spend what is left on searches worded for each field
-    # without candidates, extracting only URLs not yet extracted, until each has some or the
-    # budget ends.
-    stamp = fmt_ts(build_time)
-    for f in support.FIELDS:
-        res = decide_fields(domain, ctx, stamp)
-        if res is not None and res[0][f]["status"] != "unknown":
-            continue
-        if not budget.can(prov.SEARCH_COST["lite"]):
-            break
-        q = f"{name} {FIELD_QUERY[f]}"
-        if q == domain:
-            continue
-        ok, r = await prov.search(budget, q)
-        if not ok:
-            continue
-        ctx["ok_any"] = True
-        new = []
-        for item in r.results[:10]:
-            if item.url and item.url not in urls:
-                urls.append(item.url)
-                new.append(item.url)
-        await asyncio.gather(*(get(u) for u in new))
 
 
 FIELD_QUERY = {"founded_year": "founded established", "funding_total": "raised funding total",
