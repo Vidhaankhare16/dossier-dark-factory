@@ -183,7 +183,8 @@ def check_calls(calls, domain, spent):
             assert domain in (c.get("query") or ""), c.get("query")
             assert c.get("fields") == sorted(o.FIELDS), c.get("fields")
         if c["method"] == "extract" and c["provider"] == "nimble":
-            assert c.get("cost") == len(c.get("urls") or []) or c.get("status") != 200, ("nimble extract cost implies render", c)
+            per = (1, 3) if os.environ.get("STAGE") == "2" else (1,)  # stage 2 permits render (3/URL)
+            assert c.get("cost") in [p * len(c.get("urls") or []) for p in per] or c.get("status") != 200, ("nimble extract cost implies render", c)
 
 
 @pytest.fixture
