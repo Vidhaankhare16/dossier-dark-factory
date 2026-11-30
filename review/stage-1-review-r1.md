@@ -40,3 +40,6 @@ gave the expected result.
 
 ## Round 2, commit 3d1daf73578d42b0fc939348c290ac211ed7118f
 Findings 1-4 fixed (diff read; tests/test_support.py 22 passed in scratch clone). Item 2 still needs the auditor's call-log check. New cheap item: stage-1/app/__pycache__/support.cpython-312.pyc is committed; remove it and add a .gitignore.
+
+## Round 3, commit 729cfdb1d7c198de38095977af3289006fff9d81
+Budget loop and null handling OK. R3 not done: git ls-tree HEAD still lists stage-1/app/__pycache__/support.cpython-312.pyc (.gitignore does not untrack it; needs git rm --cached).
