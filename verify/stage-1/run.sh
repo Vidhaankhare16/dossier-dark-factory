@@ -40,7 +40,7 @@ until curl -sf localhost:$MP/_mock/health >/dev/null; do sleep 1; done
 cd "$HERE"
 set +e
 SVC=http://127.0.0.1:$SP MOCK=http://127.0.0.1:$MP MOCK_ADMIN_TOKEN=local-admin CORPUS="$CORPUS" LABELS="$LABELS" \
-  RESULTS="$RUN/measure.json" timeout 1800 "$SCR/venv/bin/pytest" -q -p no:cacheprovider test_acceptance.py \
+  RESULTS="$RUN/measure.json" timeout 1800 "$SCR/venv/bin/pytest" -q -p no:cacheprovider test_acceptance.py ${PYK:+-k "$PYK"} \
   --junitxml "$RUN/junit.xml" 2>&1 | tee "$RUN/pytest.txt"
 RC=${PIPESTATUS[0]}
 set -e

@@ -389,6 +389,15 @@ def test_domain_missing_or_wrong_type(ada):
 @pytest.mark.parametrize("domain", DOMAINS)
 def test_build_fields_and_citations(domain):
     reset()
+    # isolate the call log: let builds left running by earlier tests (reset does not stop their
+    # provider calls) go quiet, then clear the log again
+    n, quiet = -1, 0
+    while quiet < 3:
+        m = len(mlog())
+        quiet = quiet + 1 if m == n else 0
+        n = m
+        time.sleep(0.5)
+    admin("/_mock/reset", {"epoch": 0})
     tok = login()
     r = create(tok, domain)
     assert r.status_code == 202, r.text
