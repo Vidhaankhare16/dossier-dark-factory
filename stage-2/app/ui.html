@@ -47,6 +47,8 @@ button:disabled{opacity:.6;cursor:progress}
 .s-failed{color:var(--fail);background:var(--fail-bg)}
 .dot{width:8px;height:8px;border-radius:50%;background:currentColor}
 .s-building .dot{animation:pulse 1.2s infinite}
+.s-contested .dot{border-radius:1px;transform:rotate(45deg)}
+.s-unknown .dot{background:none;border:2px solid currentColor}
 @keyframes pulse{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.s-building .dot{animation:none}}
 ul.plain{list-style:none;margin:0;padding:0}
@@ -103,7 +105,7 @@ function fmtDate(ts){if(!ts)return"No date";const d=new Date(ts);if(isNaN(d))ret
 function money(n){const full="$"+n.toLocaleString("en-US");let s="";if(n>=1e9)s="$"+ +(n/1e9).toFixed(2)+"B";else if(n>=1e6)s="$"+ +(n/1e6).toFixed(2)+"M";else if(n>=1e3)s="$"+ +(n/1e3).toFixed(1)+"K";return s?`${s} (${full})`:full}
 function fmtValue(f,v){if(v==null)return"";if(f==="funding_total")return money(v);if(f==="headcount_range")return v.replace("-","–")+" people";return String(v)}
 function dataValue(v){return v==null?"":String(v)}
-function statusBadge(st){const glyph={known:"●",contested:"◆",unknown:"○"}[st]||"";return h("span",{class:"badge s-"+st},glyph,st[0].toUpperCase()+st.slice(1))}
+function statusBadge(st){return h("span",{class:"badge s-"+st},h("span",{class:"dot","aria-hidden":"true"}),st[0].toUpperCase()+st.slice(1))}
 function stateBadge(st){return h("span",{class:"badge s-"+st},h("span",{class:"dot"}),h("span",{"data-testid":"dossier-state",text:st}))}
 function key(){return(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2))}
 async function api(method,path,body,extra){const headers={"Accept":"application/json"};if(body!==undefined)headers["Content-Type"]="application/json";if(S.token)headers["Authorization"]="Bearer "+S.token;Object.assign(headers,extra||{});
@@ -182,14 +184,14 @@ function dossierScreen(domain){if(!S.token)return needAuth();
   const head=h("div",{},h("div",{class:"dhead"},h("h1",{"data-testid":"dossier-domain",text:d.domain}),stateBadge(d.state)),
    h("p",{class:"facts"},h("span",{},d.fields.legal_name.value||""),h("span",{"data-testid":"dossier-spent","data-units":String(d.spent_units)},d.spent_units.toLocaleString("en-US")+" units spent"),
     d.researched_at?h("span",{"data-testid":"dossier-researched-at"},"Researched "+fmtTime(d.researched_at)):h("span",{},"Not researched yet")),
-   h("div",{class:"actions"},rb,h("button",{class:"secondary","data-testid":"dossier-reload",onclick:read},"Reload"),h("a",{href:`/dossiers/${encodeURIComponent(d.domain)}/evidence`,"data-testid":"dossier-evidence-link"},"All evidence →")),msgs,
+   h("div",{class:"actions"},rb,h("button",{class:"secondary","data-testid":"dossier-reload",onclick:read},"Reload"),h("a",{href:`/dossiers/${encodeURIComponent(d.domain)}/evidence`,"data-testid":"dossier-evidence-link"},"View all evidence")),msgs,
    d.state==="building"?h("div",{class:"msg",style:"background:var(--build-bg);color:var(--build)",role:"status"},"Research in progress. Fields update when the build finishes."):null,
    d.state==="failed"?h("div",{class:"msg err",role:"status"},"The latest build failed: no provider answered. Fields shown are from the last successful build."):null);
   const grid=h("div",{class:"fields"},FIELDS.map(f=>{const fv=d.fields[f];
    return h("section",{class:"field","data-testid":"field-"+f,"data-status":fv.status,"aria-label":LABEL[f]},
     h("div",{class:"fhead"},h("span",{class:"flabel",text:LABEL[f]}),statusBadge(fv.status)),
     fv.value!=null?h("div",{class:"fvalue","data-testid":"field-value-"+f,"data-value":dataValue(fv.value)},fmtValue(f,fv.value)):h("div",{class:"fnone",text:"No supported value found"}),
-    fv.status==="contested"?h("div",{class:"contested-note","data-testid":"field-contested-"+f},"◆ Sources disagree · ",h("a",{href:`/dossiers/${encodeURIComponent(d.domain)}/evidence#ev-${f}`},(fv.candidates||[]).length+" candidates")):null,
+    fv.status==="contested"?h("div",{class:"contested-note","data-testid":"field-contested-"+f},"Sources disagree · ",h("a",{href:`/dossiers/${encodeURIComponent(d.domain)}/evidence#ev-${f}`},(fv.candidates||[]).length+" candidates")):null,
     h("div",{"data-testid":"field-citations-"+f},fv.citations.map((c,i)=>h("blockquote",{"data-testid":`citation-${f}-${i+1}`,"data-provider":c.provider},"“"+c.excerpt+"”",
      h("div",{class:"src"},h("a",{href:c.url,rel:"noopener",target:"_blank",text:c.url})," · via "+(PROV[c.provider]||c.provider))))))}));
   app.replaceChildren(head,grid)}
