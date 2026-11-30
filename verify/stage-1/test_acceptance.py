@@ -123,7 +123,8 @@ def served_texts(calls, url, provider):
 
 
 def prose_of(url):
-    return [o.collapse(p.get("text", "")) for p in ALL_PAGES if p["url"] == url]
+    # a page may be served as its `text` or (unrendered extract) its `static_text`
+    return [o.collapse(p.get(k) or "") for p in ALL_PAGES if p["url"] == url for k in ("text", "static_text") if p.get(k) is not None]
 
 
 def check_field_shape(f, name):
@@ -365,7 +366,12 @@ def test_domain_edges_valid(ada):
     for good in ["a" * 63 + ".test", "www.www.x1-y.test", "1.2"]:
         r = create(ada, good)
         assert r.status_code == 202, (good, r.text)
-    assert call("GET", "/dossiers/www.x1-y.test", headers=auth(ada)).status_code == 200
+    # one leading www. is removed, in the body and again in the path
+    g = call("GET", "/dossiers/www.www.x1-y.test", headers=auth(ada))
+    assert g.status_code == 200 and g.json()["domain"] == "www.x1-y.test"
+    check_error(call("GET", "/dossiers/www.x1-y.test", headers=auth(ada)), 404, "not_found")
+    for bad_null in [{"domain": None}]:
+        check_error(call("POST", "/dossiers", json=bad_null, headers=auth(ada, key())), 400, "malformed_request")
     long_ok = ".".join(["a" * 63] * 3) + "." + "b" * 61  # 253 chars
     assert len(long_ok) == 253
     assert create(ada, long_ok).status_code == 202
@@ -763,7 +769,7 @@ def test_fifty_concurrent_mixed_no_5xx():
         rs = list(ex.map(go, range(50)))
     assert all(r.status_code < 500 for r in rs)
     assert sum(1 for r in rs if r.status_code == 202) == len({DOMAINS[i % len(DOMAINS)] for i in range(50) if i % 3 == 2})
-    for d in DOMAINS:
+    for d in {DOMAINS[i % len(DOMAINS)] for i in range(50) if i % 3 == 2}:
         wait(tok, d, limit=30)
 
 

@@ -263,7 +263,8 @@ def expected_support(corpus_pages, research, domain, epoch="0"):
     for p in corpus_pages:
         if not p.get("searchable", True) or int(epoch) not in p.get("epochs", [0]):
             continue
-        for sent in prose_sentences(p.get("text", "")):
+        for txt in {p.get("text", ""), p.get("static_text") or p.get("text", "")}:
+          for sent in prose_sentences(txt):
             for f in FIELDS:
                 v = supported_value(sent, f, domain)
                 if v is not None:

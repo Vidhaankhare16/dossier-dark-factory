@@ -5,7 +5,7 @@ set -euo pipefail
 COMMIT="${1:?commit}"
 SET="${2:-adversarial}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-REPO=/mnt/c/sfb/band-work/dossier-atelier
+REPO="${REPO:-/mnt/c/sfb/band-work/dossier-atelier}"   # override only for fault-probe clones
 KIT=/mnt/c/sfb/sf-buildathon-2026/challenges/dossier
 SCR=/mnt/c/sfb/band-work/scratch/auditor
 RUN="$SCR/run-$(date +%H%M%S)-$SET"
