@@ -1,0 +1,27 @@
+{
+  "steward": {
+    "role": "lead",
+    "harness": "Claude Code",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "permissionMode": "bypassPermissions"
+  },
+  "artisan": {
+    "role": "builder",
+    "harness": "Kiro CLI Agent",
+    "model": "claude-opus-5.5",
+    "effort": "high"
+  },
+  "auditor": {
+    "role": "verifier",
+    "harness": "Kiro CLI Agent",
+    "model": "claude-opus-5.5",
+    "effort": "high"
+  },
+  "curator": {
+    "role": "reviewer",
+    "harness": "Kiro CLI Agent",
+    "model": "claude-opus-5.5",
+    "effort": "medium"
+  }
+}

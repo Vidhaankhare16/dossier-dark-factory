@@ -1,0 +1,27 @@
+#!/bin/sh
+# Path ownership: a seat identity (<seat>@band.local) may commit only the paths that
+# .githooks/owners gives it. Any other identity (the human) may not commit band-owned paths.
+# owners format, one rule per line:  <seat> <path prefix>
+root=$(git rev-parse --show-toplevel) || exit 1
+rules=$(tr -d '\r' < "$root/.githooks/owners" | grep -v '^#' | grep -v '^ *$')
+email=$(git var GIT_AUTHOR_IDENT | sed -n 's/.*<\(.*\)>.*/\1/p')
+case "$email" in
+  *@band.local) seat=${email%@band.local} ;;
+  *) seat="" ;;
+esac
+bad=0
+for f in $(git diff --cached --name-only); do
+  owner=""
+  ok=0
+  while read -r s prefix; do
+    case "$f" in "$prefix"*) owner="$s"; [ "$s" = "$seat" ] && ok=1 ;; esac
+  done <<EOF
+$rules
+EOF
+  if [ -n "$seat" ] && [ "$ok" -ne 1 ]; then
+    echo "pre-commit: $seat does not own $f" >&2; bad=1
+  elif [ -z "$seat" ] && [ -n "$owner" ]; then
+    echo "pre-commit: $f is owned by $owner; commit it as that seat" >&2; bad=1
+  fi
+done
+exit $bad
