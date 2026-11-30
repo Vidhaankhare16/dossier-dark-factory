@@ -14,12 +14,14 @@ RUN="$SCR/s2run-$(date +%H%M%S)-$SET"; mkdir -p "$RUN/corpus"
 if [ "$SET" = sample ]; then cp "$KIT"/web/corpus/sample/*.json "$RUN/corpus/"; rm -f "$RUN/corpus/key.json"
 else cp "$HERE"/../stage-1/corpus/adversarial/*.json "$HERE"/corpus/adversarial/*.json "$RUN/corpus/"; fi
 git clone -q "$REPO" "$RUN/clone" && git -C "$RUN/clone" checkout -q "$COMMIT"
-git clone -q /mnt/c/sfb/band-work/dossier-atelier "$RUN/s1" && git -C "$RUN/s1" checkout -q "$S1C"
+S1DIR="$SCR/s1-729cfdb"
+[ -d "$S1DIR/stage-1" ] || { git clone -q /mnt/c/sfb/band-work/dossier-atelier "$S1DIR" && git -C "$S1DIR" checkout -q "$S1C"; }
+[ "$(git -C "$S1DIR" rev-parse HEAD)" = "$S1C" ] || { echo "stage-1 clone not at $S1C"; exit 2; }
 [ -x "$SCR/venv/bin/pytest" ] || { python3 -m venv "$SCR/venv" && "$SCR/venv/bin/pip" -q install pytest requests; }
 docker network inspect $PFX-net >/dev/null 2>&1 || docker network create $PFX-net >/dev/null
 docker rm -f $PFX-mock $PFX-svc $PFX-s1 >/dev/null 2>&1 || true
 timeout 600 docker build -q -t $PFX-mockweb "$KIT/web" >/dev/null
-timeout 900 docker build -q -t $PFX-s1-img "$RUN/s1/stage-1" >/dev/null
+timeout 900 docker build -q -t $PFX-s1-img "$S1DIR/stage-1" >/dev/null
 timeout 900 docker build -q -t $PFX-svc-img "$RUN/clone/stage-2" >/dev/null
 timeout 30 docker run -d --name $PFX-mock --network $PFX-net -e MOCK_ADMIN_TOKEN=local-admin -v "$RUN/corpus:/data/corpus:ro" -p $MP:8080 $PFX-mockweb >/dev/null
 ENVS="-e NIMBLE_API_KEY=local -e NIMBLE_BASE_URL=http://$PFX-mock:8080/nimble -e TAVILY_API_KEY=local -e TAVILY_BASE_URL=http://$PFX-mock:8080/tavily -e KERNEL_API_KEY=local -e KERNEL_BASE_URL=http://$PFX-mock:8080/kernel -e BROWSERBASE_API_KEY=local -e BROWSERBASE_BASE_URL=http://$PFX-mock:8080/browserbase"
@@ -32,6 +34,7 @@ until curl -sf localhost:$SP/health >/dev/null && curl -sf localhost:$S1P/health
 done
 echo "HEALTH: healthy after $(( $(date +%s) - START ))s"
 until curl -sf localhost:$MP/_mock/health >/dev/null; do sleep 1; done
+[ -d "$HOME/auditor-libs/root/usr/lib/x86_64-linux-gnu" ] && export LD_LIBRARY_PATH="$HOME/auditor-libs/root/usr/lib/x86_64-linux-gnu"  # libasound2 extracted without root
 export SVC=http://127.0.0.1:$SP MOCK=http://127.0.0.1:$MP MOCK_ADMIN_TOKEN=local-admin CORPUS="$RUN/corpus" S1SVC=http://127.0.0.1:$S1P STAGE=2 LABELS=""
 set +e
 cd "$HERE/../stage-1" && RESULTS="$RUN/measure1.json" timeout 1800 "$SCR/venv/bin/pytest" -q -p no:cacheprovider test_acceptance.py ${PYK:+-k "$PYK"} 2>&1 | tee "$RUN/pytest-s1.txt"
