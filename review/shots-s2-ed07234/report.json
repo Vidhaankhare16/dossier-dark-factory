@@ -1,0 +1,45 @@
+{
+ "overflow": [],
+ "contrast": [],
+ "focus": [
+  {
+   "shot": "375-login",
+   "active": [
+    "login-submit",
+    "solid",
+    "3px",
+    "rgb(15, 110, 110)",
+    "none"
+   ]
+  },
+  {
+   "shot": "375-dossier",
+   "active": [
+    "dossier-refresh",
+    "solid",
+    "3px",
+    "rgb(15, 110, 110)"
+   ]
+  },
+  {
+   "shot": "desk-login",
+   "active": [
+    "login-submit",
+    "solid",
+    "3px",
+    "rgb(15, 110, 110)",
+    "none"
+   ]
+  },
+  {
+   "shot": "desk-dossier",
+   "active": [
+    "dossier-refresh",
+    "solid",
+    "3px",
+    "rgb(15, 110, 110)"
+   ]
+  }
+ ],
+ "notes": []
+}
