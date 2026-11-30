@@ -1,0 +1,26 @@
+{"domain": "brindle.test", "names": ["Brindle"],
+ "pages": [
+  {"url": "https://brindle.test/", "kind": "own", "epochs": [0, 1, 2, 3], "searchable": true,
+   "published_at": null, "true_from": null, "title": "Brindle",
+   "text": "Brindle Motor Works GmbH is the registered company that builds Brindle engines.\nThe registered name Brindle Ltd differs from Brindle Limited.\nBrindle is based in Stratford-Upon-Avon.\nBrindle opened its head office in Leeds and is based in York.",
+   "facts": {"legal_name": "Brindle Ltd", "hq_city": "Leeds"},
+   "lineage": {"canonical": null, "first_published_by": null, "registrant": "brindle.test"}},
+  {"url": "https://brindle.test/history", "kind": "own", "epochs": [0, 1, 2, 3], "searchable": true,
+   "published_at": null, "true_from": null, "title": "Brindle history",
+   "text": "Brindle, established 1897, raised $3,000,000.\nBrindle has raised 5 million US dollars in funding.\nBrindle CEO: Ana Lucia Ferreira Gomes.\nIn 2020 Brindle named Tomas Varga its chief executive.",
+   "facts": {},
+   "lineage": {"canonical": null, "first_published_by": null, "registrant": "brindle.test"}},
+  {"url": "https://brindle.test/team", "kind": "own", "epochs": [0, 1, 2, 3], "searchable": true,
+   "published_at": null, "true_from": null, "title": "Brindle team",
+   "text": "Brindle has 51-200 employees.\nBrindle staff numbered 0 at launch.",
+   "facts": {"headcount_range": "10001+"},
+   "lineage": {"canonical": null, "first_published_by": null, "registrant": "brindle.test"}},
+  {"url": "https://brindle.test/rumours", "kind": "news", "epochs": [0, 1, 2, 3], "searchable": false,
+   "published_at": null, "true_from": null, "title": "Brindle rumours",
+   "text": "Rex Ward could become Brindle's CEO.",
+   "facts": {},
+   "lineage": {"canonical": null, "first_published_by": null, "registrant": "brindle.test"}}
+ ],
+ "research": {"nimble": {"0": [
+   {"field": "ceo", "value": "Rex Ward", "url": "https://brindle.test/rumours", "excerpt": "Rex Ward could become Brindle's CEO."}
+ ]}}}

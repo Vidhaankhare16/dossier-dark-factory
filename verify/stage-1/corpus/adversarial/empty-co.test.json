@@ -1,0 +1,14 @@
+{"domain": "empty-co.test", "names": ["Empty Co"],
+ "pages": [
+  {"url": "https://empty-co.test/", "kind": "own", "epochs": [0, 1, 2, 3], "searchable": true,
+   "published_at": null, "true_from": null, "title": "Empty Co",
+   "text": "",
+   "facts": {"legal_name": "Empty Co, Inc.", "hq_city": "Paris", "ceo": "Jo Lee", "founded_year": 2001, "headcount_range": "11-50", "funding_total": "$5M"},
+   "lineage": {"canonical": null, "first_published_by": null, "registrant": "empty-co.test"}},
+  {"url": "https://empty-co.test/notes", "kind": "own", "epochs": [0, 1, 2, 3], "searchable": true,
+   "published_at": null, "true_from": null, "title": "Empty Co notes",
+   "text": "Empty Co is not headquartered in Paris.\nDid Empty Co raise $5M?\nEmpty Cobalt was founded in 2003.\nempty-co.testing was founded in 2004.\nEmpty Co wants to hire a chief executive like Jo Lee.\nEmpty Co might have 20 employees.",
+   "facts": {"founded_year": "2003"},
+   "lineage": {"canonical": null, "first_published_by": null, "registrant": "empty-co.test"}}
+ ],
+ "research": {"nimble": {"0": []}}}

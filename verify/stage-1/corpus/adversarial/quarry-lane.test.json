@@ -1,0 +1,32 @@
+{"domain": "quarry-lane.test", "names": ["Quarry Lane"],
+ "pages": [
+  {"url": "https://quarry-lane.test/about", "kind": "own", "epochs": [0, 1, 2, 3], "searchable": true,
+   "published_at": "2026-01-10T00:00:00Z", "true_from": "2026-01-01", "title": "About Quarry Lane",
+   "text": "Quarry Lane Holdings, Inc. is the legal name of the company behind the Quarry Lane brand.\nQuarry Lane is headquartered in São Paulo.\nQuarry Lane was founded in 2011. Mira Okafor is the chief executive officer of Quarry Lane.\nQuarry Lane's former CEO was Hal Brooks.",
+   "facts": {"ceo": "Hal Brooks", "funding_total": "$99M", "legal_name": "Quarry Lane Fake Ltd"},
+   "lineage": {"canonical": null, "first_published_by": null, "registrant": "quarry-lane.test"}},
+  {"url": "https://quarry-lane.test/news/funding", "kind": "news", "epochs": [0, 1, 2, 3], "searchable": true,
+   "published_at": "2026-02-01T00:00:00Z", "true_from": "2026-02-01", "title": "Quarry Lane funding news",
+   "text": "Quarry Lane has raised €30 million from European investors.\nQuarry Lane has raised US$42.5 million in total.\nQuarry Lane reportedly raised $80M last year.\nQuarry Lane raised $1.2345k in a crowdfunding test.",
+   "facts": {"headcount_range": "5001-10000"},
+   "lineage": {"canonical": null, "first_published_by": null, "registrant": "quarry-lane.test"}},
+  {"url": "https://quarry-lane.test/careers", "kind": "own", "epochs": [0, 1, 2, 3], "searchable": true,
+   "published_at": null, "true_from": null, "title": "Careers at Quarry Lane",
+   "text": "Quarry Lane employs 1,200 people across 3 sites.\nQuarry Lane has a workforce of about 1,350.\nQuarry Lane plans to grow its staff to 6,000 people.",
+   "facts": {},
+   "lineage": {"canonical": null, "first_published_by": null, "registrant": "quarry-lane.test"}},
+  {"url": "https://quarry-lane.test/press-kit", "kind": "own", "epochs": [0, 1, 2, 3], "searchable": true,
+   "published_at": null, "true_from": null, "title": "Quarry Lane press kit",
+   "text": "",
+   "facts": {"founded_year": "1999", "hq_city": "Porto", "ceo": "Hal Brooks"},
+   "lineage": {"canonical": null, "first_published_by": null, "registrant": "quarry-lane.test"}},
+  {"url": "https://wire.test/quarry-lane-office", "kind": "news", "epochs": [0, 1, 2, 3], "searchable": true,
+   "published_at": "2026-02-10T00:00:00Z", "true_from": null, "title": "Quarry Lane opens Porto office",
+   "text": "Quarry Lane opened a sales office in Porto.\nQuarry Lane is not based in Lisbon.",
+   "facts": {"hq_city": "Porto"},
+   "lineage": {"canonical": null, "first_published_by": "wire.test", "registrant": "wire.test"}}
+ ],
+ "research": {"nimble": {"0": [
+   {"field": "ceo", "value": "Hal Brooks", "url": "https://quarry-lane.test/about", "excerpt": "Quarry Lane's former CEO was Hal Brooks."},
+   {"field": "funding_total", "value": 99000000, "url": "https://quarry-lane.test/news/funding", "excerpt": "Quarry Lane has raised US$42.5 million in total."}
+ ]}}}

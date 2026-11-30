@@ -1,0 +1,10 @@
+{
+ "quarry-lane.test": {"legal_name": ["Quarry Lane Holdings, Inc."], "hq_city": ["São Paulo"], "ceo": ["Mira Okafor"],
+                      "founded_year": [2011], "headcount_range": ["1001-5000"], "funding_total": [42500000]},
+ "brindle.test": {"legal_name": ["Brindle Motor Works GmbH"], "hq_city": ["Stratford-Upon-Avon"], "ceo": ["Tomas Varga"],
+                  "founded_year": [1897], "headcount_range": ["51-200"], "funding_total": [3000000, 5000000]},
+ "velo.test": {"legal_name": ["Velo Cycles Oy"], "hq_city": ["Oslo"], "ceo": null,
+               "founded_year": null, "headcount_range": ["11-50"], "funding_total": null},
+ "empty-co.test": {"legal_name": null, "hq_city": null, "ceo": null,
+                   "founded_year": null, "headcount_range": null, "funding_total": null}
+}

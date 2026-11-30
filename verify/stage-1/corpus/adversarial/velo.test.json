@@ -1,0 +1,24 @@
+{"domain": "velo.test", "names": ["Velo"],
+ "pages": [
+  {"url": "https://velo.test/", "kind": "own", "epochs": [0, 1, 2, 3], "searchable": true,
+   "published_at": null, "true_from": null, "title": "Velo",
+   "text": "Velo makes bicycles for city riders.\nVelocity Corp was founded in 1999.\nVelo-X employs 40 people.",
+   "facts": {"founded_year": 1999},
+   "lineage": {"canonical": null, "first_published_by": null, "registrant": "velo.test"}},
+  {"url": "https://velo.test/registry", "kind": "filing", "epochs": [0, 1, 2, 3], "searchable": false,
+   "published_at": null, "true_from": null, "title": "Velo registry entry",
+   "text": "Velo Cycles Oy is the name of record for the Velo brand.\nVelo is based in Oslo.",
+   "facts": {},
+   "lineage": {"canonical": null, "first_published_by": null, "registrant": "velo.test"}},
+  {"url": "https://velo.test/blog", "kind": "news", "epochs": [0, 1, 2, 3], "searchable": false,
+   "published_at": null, "true_from": null, "title": "Velo blog",
+   "text": "Ida Berg might lead Velo as CEO.",
+   "facts": {},
+   "lineage": {"canonical": null, "first_published_by": null, "registrant": "velo.test"}}
+ ],
+ "research": {"nimble": {"0": [
+   {"field": "legal_name", "value": "Velo Cycles Oy", "url": "https://velo.test/registry", "excerpt": "Velo Cycles Oy is the name of record for the Velo brand."},
+   {"field": "hq_city", "value": "Oslo", "url": "https://velo.test/registry", "excerpt": "Velo is based in Oslo."},
+   {"field": "ceo", "value": "Ida Berg", "url": "https://velo.test/blog", "excerpt": "Ida Berg might lead Velo as CEO."},
+   {"field": "funding_total", "value": 20000000, "url": "https://velo.test/", "excerpt": "Velo-X employs 40 people."}
+ ]}}}
