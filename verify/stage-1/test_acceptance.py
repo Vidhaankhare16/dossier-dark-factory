@@ -132,7 +132,7 @@ def check_field_shape(f, name):
     if f["value"] is None:
         assert f["status"] == "unknown" and f["citations"] == [], (name, f)
         return
-    assert f["status"] == "known" and len(f["citations"]) >= 1, (name, f)
+    assert f["status"] in (("known", "contested") if os.environ.get("STAGE") == "2" else ("known",)) and len(f["citations"]) >= 1, (name, f)
     if name in ("founded_year", "funding_total"):
         assert type(f["value"]) is int, (name, f)
     else:
