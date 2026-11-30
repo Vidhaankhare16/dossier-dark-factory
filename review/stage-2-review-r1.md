@@ -35,3 +35,6 @@ WSL Chromium retry after the steward's library install: still fails, missing lib
 
 ## Commit 8960ea6f5e4cc92a539fb4ce99ed504922b0d93f (replaces ed07234)
 Code diff read. No BLOCKING. Rendered extract with render=True at 3 units; budget still reserve-first, cannot pass 80. Recommendations: (a) a research claim whose cited page was not extracted (budget ran out) gets kind from the URL host and no published_at, and its snippet is not checked against page text; since cited pages are priority 2 this is rare, but skip such claims or extract cited pages first. (b) spend about doubled (brightwater 80 units, at the cap); ledger 28 grades spend per correct field, so consider fewer name-search extracts once every field has a candidate. WSL Chromium retry at 05:10: still missing libasound.so.2.
+
+## Commit bbb2e3038a7d8cfe5385fd274a5564c84c16d72e
+Polish landed (screens in review/shots-s2-bbb2e30): dossier-state renders lowercase 'ready'/'building' at 375 px; 'Waiting for research...' during first build; single funding form; badge gap; contested values written once. No overflow, all text >= 4.5:1. Harness --mode isolated on a clean clone: stage 1 pass, stage 2 pass, stage 3 fail, claimed stage 2 (/mnt/c/sfb/band-work/checks/curator-s2-1).
