@@ -32,3 +32,6 @@ rank key matches the rule (authority, dated before undated, later first, url, pr
 
 WSL Chromium retry after the steward's library install: still fails, missing libasound.so.2
 (Ubuntu package libasound2t64, or libasound2 on older releases).
+
+## Commit 8960ea6f5e4cc92a539fb4ce99ed504922b0d93f (replaces ed07234)
+Code diff read. No BLOCKING. Rendered extract with render=True at 3 units; budget still reserve-first, cannot pass 80. Recommendations: (a) a research claim whose cited page was not extracted (budget ran out) gets kind from the URL host and no published_at, and its snippet is not checked against page text; since cited pages are priority 2 this is rare, but skip such claims or extract cited pages first. (b) spend about doubled (brightwater 80 units, at the cap); ledger 28 grades spend per correct field, so consider fewer name-search extracts once every field has a candidate. WSL Chromium retry at 05:10: still missing libasound.so.2.
