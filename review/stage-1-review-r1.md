@@ -37,3 +37,6 @@ gave the expected result.
 7. A new dossier is created with `state: "failed"` before `start_build` so `_before` carries the
    right post-import state (§10 last paragraph). Correct but surprising; add a one-line comment.
 8. 405 `method_not_allowed` is outside the §5 table; harmless, low priority.
+
+## Round 2, commit 3d1daf73578d42b0fc939348c290ac211ed7118f
+Findings 1-4 fixed (diff read; tests/test_support.py 22 passed in scratch clone). Item 2 still needs the auditor's call-log check. New cheap item: stage-1/app/__pycache__/support.cpython-312.pyc is committed; remove it and add a .gitignore.
