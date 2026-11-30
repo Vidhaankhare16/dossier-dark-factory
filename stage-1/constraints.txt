@@ -1,0 +1,2 @@
+# The mock provider endpoints answer with the request shapes of WebRouter 0.12.0.
+webrouter==0.12.0

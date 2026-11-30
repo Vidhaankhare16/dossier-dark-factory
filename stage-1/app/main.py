@@ -1,0 +1,634 @@
+"""Dossier service, stage 1 (stage-1.md). One process, one asyncio loop, one in-memory state."""
+from __future__ import annotations
+
+import asyncio
+import copy
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+from datetime import datetime, timezone
+
+from aiohttp import web
+
+import providers as prov
+import support
+
+FORMAT_VERSION = 1
+STATE_VERSION = 1
+
+
+# ---------------------------------------------------------------------------------------------
+# errors and JSON
+class ApiError(Exception):
+    def __init__(self, status, code, message=""):
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message or code
+
+
+def jresp(status, body):
+    return web.Response(status=status, text=json.dumps(body, ensure_ascii=False),
+                        content_type="application/json", charset="utf-8")
+
+
+def err(status, code, message=""):
+    return jresp(status, {"error": {"code": code, "message": message or code.replace("_", " ")}})
+
+
+# ---------------------------------------------------------------------------------------------
+# clock
+RFC3339 = re.compile(r"^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$")
+
+
+def parse_ts(v):
+    if not isinstance(v, str):
+        raise ApiError(400, "malformed_request", "now must be a string")
+    if not RFC3339.match(v):
+        raise ApiError(422, "validation_failed", "now must be RFC 3339 with an offset")
+    try:
+        return datetime.fromisoformat(v.replace("z", "Z").replace("Z", "+00:00"))
+    except ValueError:
+        raise ApiError(422, "validation_failed", "now is not a valid timestamp")
+
+
+def fmt_ts(dt):
+    return dt.isoformat() if dt is not None else None
+
+
+# ---------------------------------------------------------------------------------------------
+# passwords
+def hash_password(pw: str) -> str:
+    salt = secrets.token_bytes(16)
+    h = hashlib.scrypt(pw.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
+    return f"scrypt$16384$8$1${salt.hex()}${h.hex()}"
+
+
+def check_password(pw: str, stored: str) -> bool:
+    try:
+        _, n, r, p, salt, h = stored.split("$")
+        got = hashlib.scrypt(pw.encode(), salt=bytes.fromhex(salt), n=int(n), r=int(r), p=int(p),
+                             dklen=len(bytes.fromhex(h)))
+        return hmac.compare_digest(got, bytes.fromhex(h))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+async def in_thread(fn, *a):
+    return await asyncio.get_running_loop().run_in_executor(None, fn, *a)
+
+
+# ---------------------------------------------------------------------------------------------
+# state
+def unknown_fields():
+    return {f: {"value": None, "status": "unknown", "citations": []} for f in support.FIELDS}
+
+
+class State:
+    def __init__(self, now=None):
+        self.now = now  # None: follow system time
+        self.users = {}  # id -> {id, email, password_hash, display_name}
+        self.tokens = {}  # token -> user id
+        self.dossiers = {}  # domain -> dossier dict
+        self.idem = {}  # "user\x00key\x00method path" -> {"body": canon, "status", "response"}
+        self.seq = 0
+
+    def clock(self):
+        if self.now is None:
+            return datetime.now(timezone.utc).replace(microsecond=0)
+        return self.now
+
+    def next_id(self, prefix):
+        self.seq += 1
+        return f"{prefix}{self.seq}_{secrets.token_hex(3)}"
+
+    def user_by_email(self, email):
+        e = email.lower()
+        return next((u for u in self.users.values() if u["email"].lower() == e), None)
+
+    # export / import -----------------------------------------------------------------------
+    def export(self):
+        ds = {}
+        for dom, d in self.dossiers.items():
+            if d["state"] == "building":
+                base = d["_before"]
+                ds[dom] = {**{k: copy.deepcopy(v) for k, v in d.items() if not k.startswith("_")},
+                           "state": base["state"], "spent_units": base["spent_units"]}
+            else:
+                ds[dom] = {k: copy.deepcopy(v) for k, v in d.items() if not k.startswith("_")}
+        return {"version": STATE_VERSION, "now": fmt_ts(self.now), "seq": self.seq,
+                "users": copy.deepcopy(list(self.users.values())), "tokens": dict(self.tokens),
+                "dossiers": ds, "idem": copy.deepcopy(self.idem)}
+
+    @classmethod
+    def load(cls, s):
+        if not isinstance(s, dict):
+            raise ValueError("state must be an object")
+        v = s.get("version")
+        if not isinstance(v, int) or isinstance(v, bool) or not 1 <= v <= STATE_VERSION:
+            raise ValueError("unsupported state version")
+        st = cls()
+        now = s.get("now")
+        st.now = datetime.fromisoformat(now) if now is not None else None
+        seq = s.get("seq", 0)
+        if not isinstance(seq, int):
+            raise ValueError("seq")
+        st.seq = seq
+        users = s.get("users")
+        if not isinstance(users, list):
+            raise ValueError("users")
+        for u in users:
+            if not (isinstance(u, dict) and all(isinstance(u.get(k), str) for k in
+                                                ("id", "email", "password_hash", "display_name"))):
+                raise ValueError("user")
+            st.users[u["id"]] = {k: u[k] for k in ("id", "email", "password_hash", "display_name")}
+        toks = s.get("tokens")
+        if not isinstance(toks, dict) or not all(isinstance(v, str) and v in st.users
+                                                 for v in toks.values()):
+            raise ValueError("tokens")
+        st.tokens = dict(toks)
+        ds = s.get("dossiers")
+        if not isinstance(ds, dict):
+            raise ValueError("dossiers")
+        for dom, d in ds.items():
+            if not isinstance(d, dict):
+                raise ValueError("dossier")
+            for k in ("dossier_id", "domain", "state", "fields", "spent_units"):
+                if k not in d:
+                    raise ValueError("dossier field " + k)
+            if not isinstance(d["fields"], dict) or set(d["fields"]) != set(support.FIELDS):
+                raise ValueError("fields")
+            if not isinstance(d["spent_units"], int):
+                raise ValueError("spent_units")
+            d = copy.deepcopy(d)
+            if d["state"] not in ("ready", "failed"):
+                d["state"] = "failed"
+            d.setdefault("researched_at", None)
+            d.setdefault("evidence", [])
+            st.dossiers[dom] = d
+        idem = s.get("idem")
+        if not isinstance(idem, dict):
+            raise ValueError("idem")
+        st.idem = copy.deepcopy(idem)
+        return st
+
+
+STATE = State()
+
+
+# ---------------------------------------------------------------------------------------------
+# request helpers
+async def read_json(request, required=True):
+    raw = await request.read()
+    if not raw.strip():
+        if required:
+            raise ApiError(400, "malformed_request", "body is required")
+        return None
+    try:
+        body = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise ApiError(400, "malformed_request", "body is not valid JSON")
+    return body
+
+
+def need_object(body):
+    if not isinstance(body, dict):
+        raise ApiError(400, "malformed_request", "body must be a JSON object")
+    return body
+
+
+def auth(request):
+    h = request.headers.get("Authorization", "")
+    m = re.match(r"^Bearer\s+(\S+)\s*$", h)
+    if not m or m.group(1) not in STATE.tokens or STATE.tokens[m.group(1)] not in STATE.users:
+        raise ApiError(401, "unauthenticated", "a valid bearer token is required")
+    return STATE.tokens[m.group(1)]
+
+
+def idem_key(request):
+    k = request.headers.get("Idempotency-Key")
+    if k is None or k == "":
+        raise ApiError(400, "missing_idempotency_key", "Idempotency-Key header is required")
+    if len(k) > 255:
+        raise ApiError(422, "validation_failed", "Idempotency-Key is 1 to 255 characters")
+    return k
+
+
+LABEL = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+
+
+def normalise_domain(v):
+    if not isinstance(v, str):
+        raise ApiError(400, "malformed_request", "domain must be a string")
+    d = v.strip().lower()
+    if d.endswith("."):
+        d = d[:-1]
+    if d.startswith("www."):
+        d = d[4:]
+    labels = d.split(".")
+    if len(d) > 253 or len(labels) < 2 or not all(LABEL.match(lb) for lb in labels):
+        raise ApiError(422, "validation_failed", "domain is not a valid host name")
+    return d
+
+
+def summary(d):
+    return {"dossier_id": d["dossier_id"], "domain": d["domain"], "state": d["state"]}
+
+
+def full(d):
+    return {"dossier_id": d["dossier_id"], "domain": d["domain"], "state": d["state"],
+            "researched_at": d["researched_at"], "spent_units": d["spent_units"],
+            "fields": copy.deepcopy(d["fields"])}
+
+
+# ---------------------------------------------------------------------------------------------
+# builds
+def start_build(st: State, d, build_time):
+    d["_before"] = {"state": d["state"], "spent_units": d["spent_units"]}
+    d["state"] = "building"
+    task = asyncio.get_running_loop().create_task(run_build(st, d, build_time))
+    d["_task"] = task
+
+
+def _current(st, d):
+    return st is STATE and STATE.dossiers.get(d["domain"]) is d
+
+
+async def run_build(st: State, d, build_time):
+    try:
+        result = await asyncio.wait_for(research_company(st, d, build_time), timeout=290)
+    except Exception:  # noqa: BLE001
+        result = None
+    if not _current(st, d):
+        return
+    d.pop("_before", None)
+    d.pop("_task", None)
+    if result is None:
+        d["state"] = "failed"
+        return
+    fields, evidence = result
+    d["fields"] = fields
+    d["evidence"] = evidence
+    d["researched_at"] = fmt_ts(build_time)
+    d["state"] = "ready"
+
+
+async def research_company(st: State, d, build_time):
+    domain = d["domain"]
+
+    def spend(c):
+        d["spent_units"] += c
+
+    budget = prov.Budget(spend)
+    ok_any = False
+    stamp = fmt_ts(build_time)
+    research_task = asyncio.ensure_future(prov.research(budget, domain))
+    await asyncio.sleep(0)  # let research reserve its units first
+    name = support.company_name(domain)
+    (ok1, r1), (ok2, r2) = await asyncio.gather(prov.search(budget, domain),
+                                                prov.search(budget, name))
+    urls = []
+    for ok, r in ((ok1, r1), (ok2, r2)):
+        if ok:
+            ok_any = True
+            for res in r.results[:10]:
+                if res.url and res.url not in urls:
+                    urls.append(res.url)
+    sem = asyncio.Semaphore(8)
+
+    async def get(url):
+        async with sem:
+            return url, await prov.extract(budget, url)
+
+    pages = {}
+    for url, (ok, r) in await asyncio.gather(*(get(u) for u in urls)):
+        if ok and r.documents:
+            ok_any = True
+            doc = r.documents[0]
+            pages[url] = doc.content or ""
+    ok3, rr = await research_task
+    if ok3:
+        ok_any = True
+    if not ok_any:
+        return None
+
+    evidence = [{"url": u, "provider": "nimble", "method": "extract", "received_at": stamp,
+                 "text": t} for u, t in pages.items()]
+    cands = {f: {} for f in support.FIELDS}  # field -> value -> [citations]
+
+    def add(f, v, url, excerpt):
+        lst = cands[f].setdefault(v if not isinstance(v, list) else tuple(v), [])
+        c = {"url": url, "excerpt": excerpt, "provider": "nimble"}
+        if c not in lst:
+            lst.append(c)
+
+    for url in urls:
+        if url not in pages:
+            continue
+        for sent in support.sentences(support.prose_of(pages[url])):
+            ex = support.collapse(sent).strip()
+            if not ex or len(ex) > 500:
+                continue
+            for f in support.FIELDS:
+                v = support.supported_value(f, ex, domain)
+                if v is not None:
+                    add(f, v, url, ex)
+
+    if ok3 and rr is not None:
+        structured = rr.structured if isinstance(rr.structured, dict) else {}
+        evidence.append({"url": None, "provider": "nimble", "method": "research",
+                         "received_at": stamp, "structured": structured,
+                         "citations": [{"url": c.url, "snippet": c.snippet, "field": c.field}
+                                       for c in rr.citations]})
+        for c in rr.citations:
+            f = (c.field or "").lstrip("$").lstrip(".").split(".")[0].split("[")[0]
+            if f not in support.FIELDS or not c.snippet or not c.url:
+                continue
+            claim = support.normalise_claim(f, structured.get(f))
+            if claim is None:
+                continue
+            ex = support.collapse(c.snippet).strip()
+            if support.HEADER_LINE.match(ex):
+                continue
+            if c.url in pages:
+                prose = support.collapse(support.prose_of(pages[c.url]))
+                if ex not in prose:
+                    continue
+            v = support.supported_value(f, ex, domain)
+            if v is not None and v == claim:
+                add(f, v, c.url, ex)
+
+    fields = unknown_fields()
+    for f in support.FIELDS:
+        if not cands[f]:
+            continue
+        best = max(cands[f].items(), key=lambda kv: len(kv[1]))  # max keeps first on ties
+        fields[f] = {"value": best[0], "status": "known", "citations": best[1][:5]}
+    return fields, evidence
+
+
+# ---------------------------------------------------------------------------------------------
+# handlers
+async def health(request):
+    return jresp(200, {"status": "ok"})
+
+
+def _validate_fixture(body):
+    body = need_object(body)
+    if "now" not in body:
+        raise ApiError(422, "validation_failed", "now is required")
+    now = parse_ts(body["now"])
+    users = body.get("users", [])
+    if users is None:
+        users = []
+    if not isinstance(users, list):
+        raise ApiError(400, "malformed_request", "users must be a list")
+    seen_e, seen_id = set(), set()
+    for u in users:
+        if not isinstance(u, dict):
+            raise ApiError(400, "malformed_request", "each user must be an object")
+        for k in ("id", "email", "password", "display_name"):
+            if k not in u:
+                raise ApiError(422, "validation_failed", f"user {k} is required")
+            if not isinstance(u[k], str):
+                raise ApiError(400, "malformed_request", f"user {k} must be a string")
+        if u["email"].lower() in seen_e or u["id"] in seen_id:
+            raise ApiError(422, "validation_failed", "duplicate user")
+        seen_e.add(u["email"].lower())
+        seen_id.add(u["id"])
+    return now, users
+
+
+async def reset(request):
+    global STATE
+    now, users = _validate_fixture(await read_json(request))
+    hashes = await asyncio.gather(*(in_thread(hash_password, u["password"]) for u in users))
+    st = State(now)
+    for u, h in zip(users, hashes):
+        st.users[u["id"]] = {"id": u["id"], "email": u["email"], "password_hash": h,
+                             "display_name": u["display_name"]}
+    STATE = st
+    return web.Response(status=204)
+
+
+async def set_clock(request):
+    body = need_object(await read_json(request))
+    if "now" not in body:
+        raise ApiError(422, "validation_failed", "now is required")
+    now = parse_ts(body["now"])
+    if now < STATE.clock():
+        raise ApiError(422, "validation_failed", "now is earlier than the clock")
+    STATE.now = now
+    return web.Response(status=204)
+
+
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+$")
+
+
+def _str_field(body, k):
+    if k not in body or body[k] is None:
+        raise ApiError(422, "validation_failed", f"{k} is required")
+    if not isinstance(body[k], str):
+        raise ApiError(400, "malformed_request", f"{k} must be a string")
+    return body[k]
+
+
+def _issue(st, uid):
+    tok = secrets.token_urlsafe(32)
+    st.tokens[tok] = uid
+    return tok
+
+
+async def signup(request):
+    body = need_object(await read_json(request))
+    email = _str_field(body, "email")
+    pw = _str_field(body, "password")
+    name = _str_field(body, "display_name")
+    if not EMAIL.match(email):
+        raise ApiError(422, "validation_failed", "email must be local@domain")
+    if len(pw) < 8:
+        raise ApiError(422, "validation_failed", "password is at least 8 characters")
+    if not name or len(name) > 100:
+        raise ApiError(422, "validation_failed", "display_name is 1 to 100 characters")
+    if STATE.user_by_email(email):
+        raise ApiError(409, "email_taken", "email already registered")
+    h = await in_thread(hash_password, pw)
+    st = STATE
+    if st.user_by_email(email):
+        raise ApiError(409, "email_taken", "email already registered")
+    uid = "u_" + secrets.token_hex(6)
+    st.users[uid] = {"id": uid, "email": email, "password_hash": h, "display_name": name}
+    return jresp(201, {"user_id": uid, "display_name": name, "token": _issue(st, uid)})
+
+
+async def login(request):
+    body = need_object(await read_json(request))
+    email = _str_field(body, "email")
+    pw = _str_field(body, "password")
+    st = STATE
+    u = st.user_by_email(email)
+    if not u or not await in_thread(check_password, pw, u["password_hash"]):
+        raise ApiError(401, "unauthenticated", "wrong email or password")
+    if STATE is not st or u["id"] not in st.users:
+        raise ApiError(401, "unauthenticated", "wrong email or password")
+    return jresp(200, {"user_id": u["id"], "display_name": u["display_name"],
+                       "token": _issue(st, u["id"])})
+
+
+def _replay(uid, key, request, canon):
+    """Resolve a claimed key: returns a response for a replay, raises 409, or None."""
+    rk = "\x00".join([uid, key, request.method, request.path])
+    rec = STATE.idem.get(rk)
+    if rec is None:
+        return rk, None
+    if rec["body"] != canon:
+        raise ApiError(409, "idempotency_key_reuse", "key already used with a different body")
+    return rk, jresp(200, rec["response"])
+
+
+async def create_dossier(request):
+    uid = auth(request)
+    key = idem_key(request)
+    body = need_object(await read_json(request))
+    canon = {"domain": body["domain"]} if "domain" in body else {}
+    uid = auth(request)  # state may have been replaced while the body was read
+    rk, rep = _replay(uid, key, request, canon)
+    if rep is not None:
+        return rep
+    if "domain" not in body or body["domain"] is None:
+        raise ApiError(422, "validation_failed", "domain is required")
+    domain = normalise_domain(body["domain"])
+    st = STATE
+    d = st.dossiers.get(domain)
+    if d is None:
+        d = {"dossier_id": st.next_id("d_"), "domain": domain, "state": "failed",
+             "researched_at": None, "spent_units": 0, "fields": unknown_fields(), "evidence": []}
+        st.dossiers[domain] = d
+        start_build(st, d, st.clock())
+        status, resp = 202, summary(d)
+    else:
+        status, resp = 200, summary(d)
+    st.idem[rk] = {"body": canon, "status": status, "response": resp}
+    return jresp(status, resp)
+
+
+async def refresh(request):
+    uid = auth(request)
+    key = idem_key(request)
+    await request.read()  # any body is ignored
+    uid = auth(request)
+    rk, rep = _replay(uid, key, request, None)
+    if rep is not None:
+        return rep
+    domain = normalise_domain(request.match_info["domain"])
+    st = STATE
+    d = st.dossiers.get(domain)
+    if d is None:
+        raise ApiError(404, "not_found", "no dossier for this domain")
+    if d["state"] != "building":
+        start_build(st, d, st.clock())
+    resp = summary(d)
+    st.idem[rk] = {"body": None, "status": 202, "response": resp}
+    return jresp(202, resp)
+
+
+async def get_dossier(request):
+    auth(request)
+    domain = normalise_domain(request.match_info["domain"])
+    d = STATE.dossiers.get(domain)
+    if d is None:
+        raise ApiError(404, "not_found", "no dossier for this domain")
+    return jresp(200, full(d))
+
+
+def _int_param(request, name, default, lo, hi=None):
+    v = request.query.get(name)
+    if v is None:
+        return default
+    if not re.fullmatch(r"[0-9]+", v):
+        raise ApiError(422, "validation_failed", f"{name} must be plain decimal digits")
+    n = int(v)
+    if n < lo or (hi is not None and n > hi):
+        raise ApiError(422, "validation_failed", f"{name} is out of range")
+    return n
+
+
+async def list_dossiers(request):
+    auth(request)
+    limit = _int_param(request, "limit", 50, 1, 200)
+    offset = _int_param(request, "offset", 0, 0)
+    q = request.query.get("q", "")
+    ql = q.lower()
+    items = []
+    for dom in sorted(STATE.dossiers):
+        d = STATE.dossiers[dom]
+        ln = d["fields"]["legal_name"]["value"]
+        if ql and ql not in dom.lower() and not (isinstance(ln, str) and ql in ln.lower()):
+            continue
+        items.append({"dossier_id": d["dossier_id"], "domain": dom, "state": d["state"],
+                      "legal_name": ln, "researched_at": d["researched_at"],
+                      "spent_units": d["spent_units"]})
+    page = items[offset:offset + limit]
+    return jresp(200, {"dossiers": page, "has_more": offset + limit < len(items)})
+
+
+async def export_state(request):
+    return jresp(200, {"track": "dossier", "format_version": FORMAT_VERSION,
+                       "state": STATE.export()})
+
+
+async def import_state(request):
+    global STATE
+    body = need_object(await read_json(request))
+    if body.get("track") != "dossier":
+        raise ApiError(422, "validation_failed", "track must be dossier")
+    fv = body.get("format_version")
+    if not isinstance(fv, int) or isinstance(fv, bool) or not 1 <= fv <= FORMAT_VERSION:
+        raise ApiError(422, "validation_failed", "unsupported format_version")
+    try:
+        st = State.load(body.get("state"))
+    except (ValueError, TypeError, KeyError, AttributeError):
+        raise ApiError(422, "validation_failed", "invalid state")
+    st.now = STATE.now  # import does not change the clock
+    STATE = st
+    return web.Response(status=204)
+
+
+@web.middleware
+async def errors(request, handler):
+    try:
+        return await handler(request)
+    except ApiError as e:
+        return err(e.status, e.code, e.message)
+    except web.HTTPException as e:
+        if e.status == 405:
+            return err(405, "method_not_allowed", "method not allowed")
+        if e.status == 404:
+            return err(404, "not_found", "no such resource")
+        return err(e.status if e.status >= 400 else 400, "malformed_request", e.reason)
+    except Exception:  # noqa: BLE001
+        return err(400, "malformed_request", "request could not be processed")
+
+
+def make_app():
+    app = web.Application(middlewares=[errors], client_max_size=16 * 1024 * 1024)
+    app.add_routes([
+        web.get("/health", health),
+        web.post("/_test/reset", reset),
+        web.post("/_test/clock", set_clock),
+        web.get("/_test/export", export_state),
+        web.post("/_test/import", import_state),
+        web.post("/auth/signup", signup),
+        web.post("/auth/login", login),
+        web.post("/dossiers", create_dossier),
+        web.get("/dossiers", list_dossiers),
+        web.get("/dossiers/{domain}", get_dossier),
+        web.post("/dossiers/{domain}/refresh", refresh),
+    ])
+    return app
+
+
+if __name__ == "__main__":
+    web.run_app(make_app(), host="0.0.0.0", port=int(os.environ.get("PORT", "8080")),
+                print=None, backlog=512, access_log=None)
