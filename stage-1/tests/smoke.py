@@ -47,6 +47,9 @@ check("401 before 400", call("POST", "/dossiers", {"domain": "a.test"})[0] == 40
 check("missing key", call("POST", "/dossiers", {"domain": "a.test"}, tok)[0] == 400)
 check("bad domain", call("POST", "/dossiers", {"domain": "http://a.test/x"}, tok, "k0")[0] == 422)
 check("wrong type", call("POST", "/dossiers", {"domain": 5}, tok, "k0")[0] == 400)
+check("null domain 400", call("POST", "/dossiers", {"domain": None}, tok, "k0")[0] == 400)
+check("null display_name 400", call("POST", "/auth/signup", {"email": "n@example.com",
+      "password": "correct horse", "display_name": None})[0] == 400)
 check("clock back", call("POST", "/_test/clock", {"now": "2026-02-01T00:00:00+00:00"})[0] == 422)
 s, b = call("POST", "/dossiers", {"domain": " WWW.Acme-Robotics.TEST. "}, tok, "k1")
 check("create 202", s == 202 and b["domain"] == "acme-robotics.test" and b["state"] == "building")

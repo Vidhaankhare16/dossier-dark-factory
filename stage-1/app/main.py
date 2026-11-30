@@ -385,6 +385,35 @@ async def research_company(st: State, d, build_time, ctx):
         ctx["ok_any"] = True
         ctx["research"] = rr
 
+    # §8: a field is known exactly when the evidence supports it. Pages beyond the first two
+    # searches' top 10 are evidence too, so spend what is left on searches worded for each field
+    # still unknown, extracting only URLs not yet extracted, until all are known or the budget ends.
+    stamp = fmt_ts(build_time)
+    for f in support.FIELDS:
+        res = decide_fields(domain, ctx, stamp)
+        if res is not None and res[0][f]["status"] == "known":
+            continue
+        if not budget.can(prov.SEARCH_COST["lite"]):
+            break
+        q = f"{name} {FIELD_QUERY[f]}"
+        if q == domain:
+            continue
+        ok, r = await prov.search(budget, q)
+        if not ok:
+            continue
+        ctx["ok_any"] = True
+        new = []
+        for item in r.results[:10]:
+            if item.url and item.url not in urls:
+                urls.append(item.url)
+                new.append(item.url)
+        await asyncio.gather(*(get(u) for u in new))
+
+
+FIELD_QUERY = {"founded_year": "founded established", "funding_total": "raised funding total",
+               "hq_city": "headquartered in", "ceo": "CEO chief executive",
+               "headcount_range": "employees headcount", "legal_name": "legal name registered"}
+
 
 def decide_fields(domain, ctx, stamp):
     """Fields and raw evidence from what a build gathered, or None when no call succeeded."""
@@ -458,8 +487,6 @@ def _validate_fixture(body):
         raise ApiError(422, "validation_failed", "now is required")
     now = parse_ts(body["now"])
     users = body.get("users", [])
-    if users is None:
-        users = []
     if not isinstance(users, list):
         raise ApiError(400, "malformed_request", "users must be a list")
     seen_e, seen_id = set(), set()
@@ -505,9 +532,9 @@ EMAIL = re.compile(r"^[^@\s]+@[^@\s]+$")
 
 
 def _str_field(body, k):
-    if k not in body or body[k] is None:
+    if k not in body:
         raise ApiError(422, "validation_failed", f"{k} is required")
-    if not isinstance(body[k], str):
+    if not isinstance(body[k], str):  # null included: a field of the wrong JSON type (§5)
         raise ApiError(400, "malformed_request", f"{k} must be a string")
     return body[k]
 
@@ -574,9 +601,9 @@ async def create_dossier(request):
     rk, rep = _replay(uid, key, request, canon)
     if rep is not None:
         return rep
-    if "domain" not in body or body["domain"] is None:
+    if "domain" not in body:
         raise ApiError(422, "validation_failed", "domain is required")
-    domain = normalise_domain(body["domain"])
+    domain = normalise_domain(body["domain"])  # null or non-string: 400 (§5)
     st = STATE
     d = st.dossiers.get(domain)
     if d is None:
