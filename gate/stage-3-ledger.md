@@ -1,0 +1,2 @@
+# Stage 3 requirements ledger (steward, abbreviated for time)
+Every normative sentence of stage-3.md (sent unchanged in the same message) is an explicit requirement, evidenced by the organizer check for stage 3 (the claimed stage must be 3 in isolated mode) and the auditor's probes. All stage 1 and stage 2 requirements continue to hold. Time is nearly out: the builder prioritises the API and data rules of stage 3, then screens. Anything not delivered is reported incomplete.
