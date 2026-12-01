@@ -47,7 +47,11 @@ Known gaps are listed in the closing summary (`gate/closing-summary.md`):
 
 The service reaches the web only through Nimble, called through the WebRouter package. Every
 build stays under the 80-unit cap and records what each call cost. `dossier-runway.com.json` was
-built from `stage-3/` against the live web with our own Nimble key: state `ready`.
+built from `stage-3/` against the live web with our own Nimble key: state `ready`, 78 units
+spent, but every field `unknown` (saved unedited, as the rules require). A live build of the same
+service's `stage-1/` earlier in the run returned all six fields from the live web: Runway AI, Inc.,
+New York, Cristóbal Valenzuela, 2018, 1001–5000, funding. So stage 3's selection on live data is a
+known gap, reported here rather than hidden.
 
 ## Run it
 
