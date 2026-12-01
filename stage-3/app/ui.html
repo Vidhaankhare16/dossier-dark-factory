@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dossier</title>
+<style>
+:root{--ink:#1d2329;--muted:#5b6670;--line:#dde2e6;--surface:#fff;--page:#f5f6f3;--accent:#0f6e6e;--accent-ink:#fff;
+--known:#1e6b3a;--known-bg:#e6f3ea;--cont:#8a5300;--cont-bg:#fdf1dc;--unk:#5b6670;--unk-bg:#eef0f2;
+--build:#1f4f8f;--build-bg:#e5eefa;--fail:#9b1c1c;--fail-bg:#fbe9e9;--unc:#5b3f99;--unc-bg:#efeafa}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+a{color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+header.top{background:var(--surface);border-bottom:1px solid var(--line)}
+.bar{max-width:960px;margin:0 auto;padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.brand{font-weight:700;letter-spacing:.02em;text-decoration:none;color:var(--ink);font-size:17px}
+.brand span{color:var(--accent)}
+nav.main{display:flex;gap:14px;flex:1}
+nav.main a{text-decoration:none;color:var(--muted);font-weight:550}
+nav.main a[aria-current]{color:var(--ink);border-bottom:2px solid var(--accent)}
+.who{display:flex;gap:10px;align-items:center;color:var(--muted);font-size:14px}
+main{max-width:960px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:24px;line-height:1.25;margin:0 0 4px;font-weight:650;overflow-wrap:anywhere}
+h2{font-size:17px;margin:0 0 12px}
+.sub{color:var(--muted);margin:0 0 16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px}
+.stack>*+*{margin-top:16px}
+label{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;margin-bottom:4px}
+input{width:100%;font:inherit;padding:9px 11px;border:1px solid #b9c1c8;border-radius:6px;background:#fff;color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.row .grow{flex:1 1 220px;min-width:0}
+button,.btn{font:inherit;font-weight:600;border-radius:6px;padding:9px 16px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);cursor:pointer;text-decoration:none;display:inline-block}
+button.secondary,.btn.secondary{background:#fff;color:var(--accent)}
+button.link{background:none;border:none;color:var(--accent);padding:4px;text-decoration:underline}
+button:disabled{opacity:.6;cursor:progress}
+.msg{border-radius:6px;padding:10px 12px;margin-top:12px}
+.msg.err{background:var(--fail-bg);color:var(--fail);border-left:4px solid var(--fail)}
+.msg.unc{background:var(--unc-bg);color:var(--unc);border:1px dashed var(--unc)}
+.msg.ok{background:var(--known-bg);color:var(--known)}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border-radius:999px;padding:2px 10px;border:1px solid currentColor;white-space:nowrap}
+.s-known{color:var(--known);background:var(--known-bg)}
+.s-contested{color:var(--cont);background:var(--cont-bg)}
+.s-unknown{color:var(--unk);background:var(--unk-bg)}
+.s-building{color:var(--build);background:var(--build-bg)}
+.s-ready{color:var(--known);background:var(--known-bg)}
+.s-failed{color:var(--fail);background:var(--fail-bg)}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor}
+.s-building .dot{animation:pulse 1.2s infinite}
+[data-testid=dossier-state]{text-transform:none;letter-spacing:.02em}
+.s-contested .dot{border-radius:1px;transform:rotate(45deg)}
+.s-unknown .dot{background:none;border:2px solid currentColor}
+@keyframes pulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.s-building .dot{animation:none}}
+ul.plain{list-style:none;margin:0;padding:0}
+.list a.item{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.list a.item:hover{background:#fafbf9}
+.item .dom{font-weight:650;overflow-wrap:anywhere}
+.item .meta{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.empty{color:var(--muted);padding:20px 4px;text-align:center}
+.dhead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:6px}
+.facts{display:flex;flex-wrap:wrap;gap:4px 20px;color:var(--muted);font-size:14px;margin:0 0 16px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;margin-top:16px}
+.field{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px;min-width:0}
+.field[data-status=contested]{border-color:#e6c38a}
+.field[data-status=unknown]{background:#fbfbfa}
+.fhead{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.flabel{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:650}
+.fvalue{font-size:20px;font-weight:600;margin:6px 0 2px;overflow-wrap:anywhere}
+.fnone{color:var(--muted);font-style:italic;margin:6px 0 2px}
+.contested-note{font-size:13px;color:var(--cont);font-weight:600}
+blockquote{margin:10px 0 0;padding:6px 0 6px 12px;border-left:3px solid var(--line);font-family:Georgia,"Times New Roman",serif;font-style:italic;color:#2f383f;overflow-wrap:anywhere}
+.src{font-size:12px;color:var(--muted);font-style:normal;font-family:system-ui,sans-serif;margin-top:4px;overflow-wrap:anywhere}
+.cand{padding:12px 0;border-top:1px solid var(--line)}
+.cand:first-child{border-top:none}
+.cand .cv{font-weight:650;overflow-wrap:anywhere}
+.tag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:1px 8px;border-radius:4px;background:var(--unk-bg);color:var(--muted)}
+.tag.sel{background:var(--accent);color:#fff}
+.kv{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--muted);margin-top:4px}
+.loading{color:var(--muted)}
+.vals{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.auth{max-width:420px;margin:0 auto}
+@media (max-width:520px){h1{font-size:21px}.actions button,.actions .btn{flex:1 1 auto;text-align:center}.fields{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="top"><div class="bar">
+<a class="brand" href="/">Dossier<span>.</span></a>
+<nav class="main" aria-label="Main"><a href="/" id="nav-list">Dossiers</a><a href="/contested" id="nav-contested">Contested</a></nav>
+<div class="who" id="who"></div>
+</div></header>
+<main id="app"><p class="loading">Loading…</p></main>
+<script>
+"use strict";
+const FIELDS=["legal_name","hq_city","ceo","founded_year","headcount_range","funding_total"];
+const LABEL={legal_name:"Legal name",hq_city:"Headquarters",ceo:"Chief executive",founded_year:"Founded",headcount_range:"Headcount",funding_total:"Total funding"};
+const KIND={own:"Company site",filing:"Filing",news:"News",aggregator:"Aggregator"};
+const PROV={nimble:"Nimble",tavily:"Tavily",kernel:"Kernel",browserbase:"Browserbase"};
+const app=document.getElementById("app");
+const S={get token(){return localStorage.getItem("dossier.token")},get name(){return localStorage.getItem("dossier.name")}};
+function h(tag,attrs,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(v==null||v===false)continue;if(k==="text")e.textContent=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else e.setAttribute(k,v===true?"":v)}for(const c of kids.flat()){if(c==null)continue;e.append(c.nodeType?c:document.createTextNode(String(c)))}return e}
+function normDomain(d){d=(d||"").trim().toLowerCase();if(d.endsWith("."))d=d.slice(0,-1);if(d.startsWith("www."))d=d.slice(4);return d}
+function fmtTime(ts){if(!ts)return"";const d=new Date(ts);if(isNaN(d))return ts;return d.toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"UTC"})+" UTC"}
+function fmtDate(ts){if(!ts)return"No publication date";const d=new Date(ts);if(isNaN(d))return ts;return"Published "+d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"})}
+function money(n){return"$"+n.toLocaleString("en-US")}
+function fmtValue(f,v){if(v==null)return"";if(f==="funding_total")return money(v);if(f==="headcount_range")return v.replace("-","–")+" people";return String(v)}
+function dataValue(v){return v==null?"":String(v)}
+/* contested items must carry every distinct candidate value in their text: strings as written,
+   headcount ranges with their plain hyphen, money with its exact dollar figure */
+function contestedText(f,v){if(f==="funding_total")return money(v)+" ("+v+" USD)";if(f==="headcount_range")return v+" people";return String(v)}
+function statusBadge(st){return h("span",{class:"badge s-"+st},h("span",{class:"dot","aria-hidden":"true"}),st[0].toUpperCase()+st.slice(1))}
+function stateBadge(st){return h("span",{class:"badge s-"+st},h("span",{class:"dot"}),h("span",{"data-testid":"dossier-state",text:st}))}
+function key(){return(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2))}
+async function api(method,path,body,extra){const headers={"Accept":"application/json"};if(body!==undefined)headers["Content-Type"]="application/json";if(S.token)headers["Authorization"]="Bearer "+S.token;Object.assign(headers,extra||{});
+ const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),15000);
+ try{const r=await fetch(path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),signal:ctl.signal,cache:"no-store"});let data=null;try{data=await r.json()}catch(e){}return{status:r.status,data}}
+ finally{clearTimeout(t)}}
+function errText(r){return(r.data&&r.data.error&&r.data.error.message)||("Request refused ("+r.status+")")}
+function renderWho(){const w=document.getElementById("who");w.replaceChildren();if(S.token){w.append(h("span",{"data-testid":"current-user"},"Signed in as ",h("strong",{text:S.name||""})),h("button",{class:"secondary","data-testid":"logout-button",onclick:()=>{localStorage.removeItem("dossier.token");localStorage.removeItem("dossier.name");location.href="/login"}},"Sign out"))}else{w.append(h("a",{href:"/login"},"Sign in"),h("a",{class:"btn",href:"/signup"},"Create account"))}}
+function needAuth(){app.replaceChildren(h("div",{class:"card auth"},h("h1",{text:"Sign in to read dossiers"}),h("p",{class:"sub"},"Dossiers are shared by every signed-in researcher."),h("div",{class:"actions"},h("a",{class:"btn",href:"/login"},"Sign in"),h("a",{class:"btn secondary",href:"/signup"},"Create account"))))}
+
+/* ---------- auth screens ---------- */
+function authScreen(kind){const isUp=kind==="signup";const p=isUp?"signup":"login";
+ const err=h("div",{});const inputs=[];
+ function field(id,label,type,ac){const inp=h("input",{id,name:id,type,autocomplete:ac,required:true,"data-testid":`${p}-${id}`});inputs.push(inp);return h("div",{},h("label",{for:id,text:label}),inp)}
+ const form=h("form",{class:"card auth stack",novalidate:true},h("h1",{text:isUp?"Create your account":"Sign in"}),
+  isUp?field("display-name","Display name","text","name"):null,field("email","Email","email","email"),field("password","Password","password",isUp?"new-password":"current-password"),
+  isUp?h("p",{class:"sub",text:"At least 8 characters."}):null,
+  h("button",{type:"submit","data-testid":`${p}-submit`},isUp?"Create account":"Sign in"),err,
+  h("p",{class:"sub"},isUp?"Already have an account? ":"New here? ",h("a",{href:isUp?"/login":"/signup"},isUp?"Sign in":"Create an account")));
+ form.addEventListener("submit",async ev=>{ev.preventDefault();err.replaceChildren();const btn=form.querySelector("button[type=submit]");btn.disabled=true;
+  const v=id=>form.querySelector("#"+id).value;const body={email:v("email"),password:v("password")};if(isUp)body.display_name=v("display-name");
+  let r;try{r=await api("POST","/auth/"+p,body)}catch(e){r=null}btn.disabled=false;
+  if(r&&(r.status===200||r.status===201)){localStorage.setItem("dossier.token",r.data.token);localStorage.setItem("dossier.name",r.data.display_name);location.href="/";return}
+  err.replaceChildren(h("div",{class:"msg err",role:"alert","data-testid":"auth-error"},r?errText(r):"Could not reach the service. Try again."))});
+ app.replaceChildren(form)}
+
+/* ---------- list ---------- */
+let pendingResearch=null;
+function listScreen(){if(!S.token)return needAuth();
+ const dom=h("input",{id:"research-domain",name:"domain",placeholder:"acme-robotics.com",autocomplete:"off","data-testid":"research-domain"});
+ const out=h("div",{});const btn=h("button",{type:"submit","data-testid":"research-submit"},"Research");
+ const form=h("form",{class:"card"},h("h2",{text:"Research a company"}),h("div",{class:"row"},h("div",{class:"grow"},h("label",{for:"research-domain",text:"Company domain"}),dom),btn),out);
+ form.addEventListener("submit",async ev=>{ev.preventDefault();const body={domain:dom.value};
+  if(!pendingResearch||pendingResearch.domain!==dom.value)pendingResearch={domain:dom.value,key:key()};
+  btn.disabled=true;out.replaceChildren(h("p",{class:"loading",text:"Sending…"}));let r=null;
+  try{r=await api("POST","/dossiers",body,{"Idempotency-Key":pendingResearch.key})}catch(e){r=null}
+  btn.disabled=false;
+  if(r&&(r.status===200||r.status===202)){pendingResearch=null;out.replaceChildren();location.href="/dossiers/"+encodeURIComponent(r.data.domain);return}
+  if(!r||r.status>=500||r.status===0){out.replaceChildren(h("div",{class:"msg unc",role:"status","data-testid":"research-uncertain"},"We could not confirm whether this request went through. Press Research again to retry the same request; it will not start a second build."));return}
+  if(r.status===401){location.href="/login";return}
+  pendingResearch=null;out.replaceChildren(h("div",{class:"msg err",role:"alert","data-testid":"research-error"},errText(r)))});
+ const q=h("input",{id:"dossier-search",type:"search",placeholder:"Filter by domain or legal name","data-testid":"dossier-search"});
+ const listBox=h("div",{class:"card list",style:"padding:0;margin-top:16px"},h("p",{class:"loading",style:"padding:14px",text:"Loading dossiers…"}));
+ let seq=0;
+ async function load(){const my=++seq;let all=[],off=0,r;
+  try{for(;;){r=await api("GET",`/dossiers?q=${encodeURIComponent(q.value)}&limit=200&offset=${off}`);if(r.status!==200)break;all=all.concat(r.data.dossiers);if(!r.data.has_more)break;off+=200}}catch(e){r=null}
+  if(my!==seq)return;
+  if(!r||r.status!==200){if(r&&r.status===401)return needAuth();listBox.replaceChildren(h("div",{class:"msg err",role:"alert",style:"margin:12px"},"Could not load dossiers. ",h("button",{class:"link",onclick:load},"Try again")));return}
+  if(!all.length){listBox.replaceChildren(h("div",{class:"empty","data-testid":"empty-dossiers"},q.value?`No dossier matches “${q.value}”.`:"No dossiers yet. Research a domain above to start one."));return}
+  listBox.replaceChildren(h("ul",{class:"plain","data-testid":"dossier-list"},all.map(d=>h("li",{},h("a",{class:"item",href:"/dossiers/"+encodeURIComponent(d.domain),"data-testid":"dossier-item-"+d.domain,"data-state":d.state},
+   h("div",{style:"min-width:0"},h("div",{class:"dom",text:d.domain}),h("div",{class:"meta"},d.legal_name||"Legal name unknown",d.researched_at?" · researched "+fmtTime(d.researched_at):"")),stateBadge2(d.state))))))}
+ let tm;q.addEventListener("input",()=>{clearTimeout(tm);tm=setTimeout(load,150)});
+ app.replaceChildren(h("h1",{text:"Company dossiers"}),h("p",{class:"sub",text:"Profiles researched from the web, every value with its sources."}),form,
+  h("div",{style:"margin-top:24px"},h("label",{for:"dossier-search",text:"Search dossiers"}),q),listBox);load()}
+function stateBadge2(st){return h("span",{class:"badge s-"+st},h("span",{class:"dot"}),st)}
+
+/* ---------- dossier ---------- */
+const pendingRefresh={};
+function dossierScreen(domain){if(!S.token)return needAuth();
+ let seq=0,applied=0,timer=null,current=null;
+ const msgs=h("div",{});
+ async function read(){const my=++seq;let r=null;try{r=await api("GET","/dossiers/"+encodeURIComponent(domain))}catch(e){r=null}
+  if(my<applied)return;applied=my;
+  if(!r){if(!current)app.replaceChildren(h("div",{class:"msg err",role:"alert"},"Could not load this dossier. ",h("button",{class:"link",onclick:read},"Try again")));schedule();return}
+  if(r.status===401)return needAuth();
+  if(r.status===404||r.status===422){clearTimeout(timer);app.replaceChildren(h("h1",{"data-testid":"dossier-domain",text:domain}),h("div",{class:"card empty","data-testid":"dossier-not-found"},"There is no dossier for this domain yet. ",h("a",{href:"/"},"Research it from the list")));return}
+  if(r.status!==200){schedule();return}
+  current=r.data;paint(current);schedule()}
+ function schedule(){clearTimeout(timer);if(current&&current.state==="building")timer=setTimeout(read,1500)}
+ async function refresh(btn){const k=pendingRefresh[domain]||(pendingRefresh[domain]=key());btn.disabled=true;let r=null;
+  try{r=await api("POST","/dossiers/"+encodeURIComponent(domain)+"/refresh",undefined,{"Idempotency-Key":k})}catch(e){r=null}btn.disabled=false;
+  if(r&&(r.status===202||r.status===200)){delete pendingRefresh[domain];msgs.replaceChildren(h("div",{class:"msg ok",role:"status"},"Refresh started. This page follows the build."));await read();return}
+  if(!r||r.status>=500){msgs.replaceChildren(h("div",{class:"msg unc",role:"status","data-testid":"refresh-uncertain"},"We could not confirm whether the refresh went through. Press Refresh again to retry the same request."));return}
+  delete pendingRefresh[domain];msgs.replaceChildren(h("div",{class:"msg err",role:"alert","data-testid":"refresh-error"},errText(r)))}
+ function paint(d){const rb=h("button",{"data-testid":"dossier-refresh",onclick:e=>refresh(e.currentTarget)},"Refresh research");
+  const head=h("div",{},h("div",{class:"dhead"},h("h1",{"data-testid":"dossier-domain",text:d.domain}),stateBadge(d.state)),
+   h("p",{class:"facts"},h("span",{},d.fields.legal_name.value||""),h("span",{"data-testid":"dossier-spent","data-units":String(d.spent_units)},d.spent_units.toLocaleString("en-US")+" units spent"),
+    d.researched_at?h("span",{"data-testid":"dossier-researched-at"},"Researched "+fmtTime(d.researched_at)):h("span",{},"Not researched yet")),
+   h("div",{class:"actions"},rb,h("button",{class:"secondary","data-testid":"dossier-reload",onclick:read},"Reload"),h("a",{href:`/dossiers/${encodeURIComponent(d.domain)}/evidence`,"data-testid":"dossier-evidence-link"},"View all evidence")),msgs,
+   d.state==="building"?h("div",{class:"msg",style:"background:var(--build-bg);color:var(--build)",role:"status"},"Research in progress. Fields update when the build finishes."):null,
+   d.state==="failed"?h("div",{class:"msg err",role:"status"},"The latest build failed: no provider answered. Fields shown are from the last successful build."):null);
+  const grid=h("div",{class:"fields"},FIELDS.map(f=>{const fv=d.fields[f];
+   return h("section",{class:"field","data-testid":"field-"+f,"data-status":fv.status,"aria-label":LABEL[f]},
+    h("div",{class:"fhead"},h("span",{class:"flabel",text:LABEL[f]}),statusBadge(fv.status)),
+    fv.value!=null?h("div",{class:"fvalue","data-testid":"field-value-"+f,"data-value":dataValue(fv.value)},fmtValue(f,fv.value)):h("div",{class:"fnone",text:d.state==="building"&&!d.researched_at?"Waiting for research…":"No supported value found"}),
+    fv.status==="contested"?h("div",{class:"contested-note","data-testid":"field-contested-"+f},"Sources disagree · ",h("a",{href:`/dossiers/${encodeURIComponent(d.domain)}/evidence#ev-${f}`},(fv.candidates||[]).length+" candidates")):null,
+    h("div",{"data-testid":"field-citations-"+f},fv.citations.map((c,i)=>h("blockquote",{"data-testid":`citation-${f}-${i+1}`,"data-provider":c.provider},"“"+c.excerpt+"”",
+     h("div",{class:"src"},h("a",{href:c.url,rel:"noopener",target:"_blank",text:c.url})," · via "+(PROV[c.provider]||c.provider))))))}));
+  app.replaceChildren(head,grid)}
+ app.replaceChildren(h("p",{class:"loading",text:"Loading dossier…"}));read()}
+
+/* ---------- evidence ---------- */
+async function evidenceScreen(domain){if(!S.token)return needAuth();app.replaceChildren(h("p",{class:"loading",text:"Loading evidence…"}));
+ let r=null;try{r=await api("GET","/dossiers/"+encodeURIComponent(domain))}catch(e){}
+ if(r&&r.status===401)return needAuth();
+ if(!r||r.status!==200){app.replaceChildren(h("h1",{text:domain}),h("div",{class:"card empty","data-testid":"dossier-not-found"},r&&(r.status===404||r.status===422)?"There is no dossier for this domain.":"Could not load the evidence. Reload the page to try again."));return}
+ const d=r.data;
+ app.replaceChildren(h("h1",{text:"Evidence for "+d.domain}),h("p",{class:"sub"},"Every value a source supports, ranked by the selection rule: company site and filings first, then news, then aggregators; newer first. ",h("a",{href:"/dossiers/"+encodeURIComponent(d.domain)},"Back to the dossier")),
+  h("div",{class:"stack"},FIELDS.map(f=>{const cs=d.fields[f].candidates||[];
+   return h("section",{class:"card",id:"ev-"+f},h("div",{class:"fhead"},h("h2",{text:LABEL[f]}),statusBadge(d.fields[f].status)),
+    cs.length?h("div",{"data-testid":"evidence-"+f},cs.map((c,i)=>h("div",{class:"cand","data-testid":`candidate-${f}-${i+1}`,"data-value":dataValue(c.value),"data-provider":c.provider,"data-kind":c.kind==null?"":c.kind,"data-url":c.url,"data-published-at":c.published_at||"","data-selected":c.selected?"true":"false"},
+      h("div",{class:"row",style:"align-items:center"},h("span",{class:"cv",text:fmtValue(f,c.value)}),c.selected?h("span",{class:"tag sel",text:"Selected"}):null),
+      h("div",{class:"kv"},h("span",{},KIND[c.kind]||"Imported source"),h("span",{},fmtDate(c.published_at)),h("span",{},"via "+(PROV[c.provider]||c.provider)),h("span",{},"Retrieved "+fmtTime(c.retrieved_at))),
+      h("blockquote",{},"“"+c.excerpt+"”",h("div",{class:"src"},h("a",{href:c.url,rel:"noopener",target:"_blank",text:c.url}))))))
+     :h("div",{"data-testid":"evidence-"+f},h("p",{class:"empty","data-testid":"evidence-empty-"+f,text:"No source supports a value for this field."})))})))}
+
+/* ---------- contested ---------- */
+async function contestedScreen(){if(!S.token)return needAuth();app.replaceChildren(h("h1",{text:"Contested fields"}),h("p",{class:"loading",text:"Loading…"}));
+ let all=[],off=0,r=null;try{for(;;){r=await api("GET",`/dossiers?limit=200&offset=${off}`);if(r.status!==200)break;all=all.concat(r.data.dossiers);if(!r.data.has_more)break;off+=200}}catch(e){r=null}
+ if(r&&r.status===401)return needAuth();
+ if(!r||r.status!==200){app.replaceChildren(h("h1",{text:"Contested fields"}),h("div",{class:"msg err",role:"alert"},"Could not load dossiers. Reload the page to try again."));return}
+ const ds=(await Promise.all(all.map(d=>api("GET","/dossiers/"+encodeURIComponent(d.domain)).catch(()=>null)))).filter(x=>x&&x.status===200).map(x=>x.data).sort((a,b)=>a.domain<b.domain?-1:a.domain>b.domain?1:0);
+ const items=[];for(const d of ds)for(const f of FIELDS){const fv=d.fields[f];if(fv.status!=="contested")continue;
+  const vals=[];for(const c of fv.candidates||[])if(!vals.some(v=>String(v).trim()===String(c.value).trim()))vals.push(c.value);
+  items.push(h("li",{},h("a",{class:"item",href:`/dossiers/${encodeURIComponent(d.domain)}/evidence`,"data-testid":`contested-item-${d.domain}-${f}`,"data-value":dataValue(fv.value)},
+   h("div",{style:"min-width:0"},h("div",{class:"dom"},d.domain," · ",LABEL[f],h("span",{class:"meta",text:" ("+f+")"})),
+    h("div",{class:"vals"},vals.map((v,i)=>h("span",{},i?" vs ":"",i===0?h("strong",{text:contestedText(f,v)}):contestedText(f,v))))),statusBadge("contested"))))}
+ app.replaceChildren(h("h1",{text:"Contested fields"}),h("p",{class:"sub",text:"Fields whose sources disagree. The selected value is shown first in bold."}),
+  items.length?h("div",{class:"card list",style:"padding:0"},h("ul",{class:"plain","data-testid":"contested-list"},items)):h("div",{class:"card empty","data-testid":"empty-contested",text:"No field is contested. Every source agrees on every value."}))}
+
+/* ---------- router ---------- */
+function route(){renderWho();const p=decodeURIComponent(location.pathname);let m;
+ document.getElementById("nav-list").toggleAttribute("aria-current",p==="/");document.getElementById("nav-contested").toggleAttribute("aria-current",p==="/contested");
+ if(p==="/signup")return authScreen("signup");if(p==="/login")return authScreen("login");if(p==="/contested")return contestedScreen();
+ if((m=p.match(/^\/dossiers\/([^/]+)\/evidence\/?$/)))return evidenceScreen(normDomain(m[1]));
+ if((m=p.match(/^\/dossiers\/([^/]+)\/?$/)))return dossierScreen(normDomain(m[1]));
+ return listScreen()}
+route();
+</script>
+</body>
+</html>
