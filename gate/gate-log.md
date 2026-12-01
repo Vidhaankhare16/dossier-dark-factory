@@ -11,3 +11,8 @@
 - Rounds: ed072341 REJECT (plain extract, missing candidates, dossier-state uppercase); 8960ea6f REJECT (uppercase); bbb2e303 ACCEPT. Isolated harness checks/auditor-s2-3: claimed stage 2; curator isolated run claimed stage 2 too.
 - Rulings: contested items keep API field name; filing pages cannot be ranked before extraction (accepted); libraries installed in WSL as root.
 - Known weaknesses: 78 units/build with rendered extracts (13.76 units per correct field on sample); quillmate funding_total regression and some missing candidates because of the cap (not blocking under §9).
+
+## Stage 3 - ACCEPTED WITH EXCEPTION bd456a395689b937e1cc7f9fb3a33cc6e2c4712f (05:48 IST; started 05:37)
+- Verdict ACCEPT (auditor): isolated harness checks/auditor-s3-1 claims stage 3 (9 passed); 7 of 7 probes pass incl. restart. Not verified: stage 1 and 2 suites against stage 3, screens, stage-2 export upgrade, /values page-version rules.
+- Reviewer BLOCKING (ruled, not fixed): a stage-2 export imports as one build and candidates get true_from null, against the stage-3 Upgrades text. No time left for a fix round; the exception is recorded and reported as incomplete.
+- Rounds: 1. Stage 4 not started (hard stop 05:55).
